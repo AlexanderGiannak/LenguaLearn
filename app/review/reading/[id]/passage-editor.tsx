@@ -184,14 +184,17 @@ export function PassageEditor({ data }: { data: PassageData }) {
           />
           {question.options.map((o, i) => (
             <div key={i} className="flex items-center gap-2">
-              <input
-                type="radio"
-                name="answer"
-                className="size-5"
-                aria-label={`Option ${i + 1} is the right answer`}
-                checked={question.answer === i}
-                onChange={() => setQuestion({ ...question, answer: i })}
-              />
+              {/* The label is the 44px tap target around the small radio. */}
+              <label className="flex size-11 shrink-0 cursor-pointer items-center justify-center">
+                <input
+                  type="radio"
+                  name="answer"
+                  className="size-5"
+                  aria-label={`Option ${i + 1} is the right answer`}
+                  checked={question.answer === i}
+                  onChange={() => setQuestion({ ...question, answer: i })}
+                />
+              </label>
               <input
                 aria-label={`Option ${i + 1}`}
                 value={o}
