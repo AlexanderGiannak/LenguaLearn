@@ -264,15 +264,22 @@ export type ReadingFile = {
 };
 
 /**
- * The texts to upload: only those the site does not have. An uploaded text belongs to the
- * review tool, where a reviewer may fix its translation or question; uploading the local
- * copy again would overwrite the fix and send it back to review.
+ * The texts to upload: only those the site does not have, and whose linked senses are all
+ * live there now. An uploaded text belongs to the review tool, where a reviewer may fix its
+ * translation or question; uploading the local copy again would overwrite the fix. A text
+ * using a sense the site no longer has live would make the whole import file fail, so it
+ * waits (it is uploaded once the sense is live again).
  */
 export function textsToUpload(
   files: readonly ReadingFile[],
   onSite: ReadonlySet<string>,
-): ReadingFile[] {
-  return files.filter((f) => !onSite.has(f.key)).sort((a, b) => a.key.localeCompare(b.key));
+  liveSenses: ReadonlySet<string>,
+): { upload: ReadingFile[]; waiting: ReadingFile[] } {
+  const pending = files
+    .filter((f) => !onSite.has(f.key))
+    .sort((a, b) => a.key.localeCompare(b.key));
+  const ready = (f: ReadingFile) => f.tags.every((t) => !("sense" in t) || liveSenses.has(t.sense));
+  return { upload: pending.filter(ready), waiting: pending.filter((f) => !ready(f)) };
 }
 
 /** One level's texts as an import file. A text with any failure arrives as a draft. */

@@ -329,15 +329,15 @@ if (!stop) {
 
 // Upload files hold only texts the site does not have yet (see textsToUpload). Old ones for
 // the level are removed first, so content:upload never resends an uploaded text.
-function toUpload(): ReadingFile[] {
-  return textsToUpload(keep, new Set(siteStatus.keys()));
+function toUpload() {
+  return textsToUpload(keep, new Set(siteStatus.keys()), new Set(senses.keys()));
 }
 
 function writeImport(): void {
   for (const n of readdirSync(dirs.import)) {
     if (new RegExp(`^reading-${level}-\\d+\\.json$`).test(n)) rmSync(new URL(n, dirs.import));
   }
-  const files = toUpload();
+  const files = toUpload().upload;
   for (let i = 0; i < files.length; i += 200) {
     const path = new URL(`reading-${level}-${i / 200 + 1}.json`, dirs.import);
     writeFileSync(path, JSON.stringify(toReadingImport(files.slice(i, i + 200)), null, 2) + "\n");
@@ -345,13 +345,19 @@ function writeImport(): void {
 }
 
 writeImport();
-const upload = toUpload();
+const { upload, waiting } = toUpload();
 const clean = upload.filter((f) => f.reviewedAt && f.failures.length === 0).length;
 console.log(
   `${formatUsd(spent)} spent. Level ${level} has ${upload.length} new texts ready to upload ` +
     `(${clean} passed every check; the rest arrive as drafts with what was found).` +
     "\nRun npm run content:upload to send them to the review tool.",
 );
+if (waiting.length) {
+  console.log(
+    `${waiting.length} written texts use a word that is not live on ${baseUrl} now; they are` +
+      " uploaded once it is live again.",
+  );
+}
 for (const p of problems) console.log(`  ${p}`);
 if (stop === "budget")
   console.log(`Stopped at the --budget of ${formatUsd(budget)}. Run again to carry on.`);
