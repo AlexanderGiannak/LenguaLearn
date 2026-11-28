@@ -149,22 +149,24 @@ describe("review and import", () => {
     expect(parsed.passages[0]!.key).toMatch(/^1-s-[0-9a-f]{10}$/);
   });
 
-  it("uploads only texts the site does not have, so reviewers' fixes are kept", () => {
-    const file = (key: string) => ({
+  it("uploads only new texts whose senses are all live on the site", () => {
+    const file = (key: string, sense = "perro#noun#1") => ({
       key,
       level: 1,
       kind: "sentence" as const,
       generatedAt: new Date().toISOString(),
       text: good,
-      tags: [],
+      tags: [{ untaught: "function" as const }, { sense }],
       failures: [],
       reviewedAt: null,
     });
-    expect(
-      textsToUpload([file("1-s-b"), file("1-s-a"), file("1-s-c")], new Set(["1-s-b"])).map(
-        (f) => f.key,
-      ),
-    ).toEqual(["1-s-a", "1-s-c"]);
+    const r = textsToUpload(
+      [file("1-s-b"), file("1-s-a"), file("1-s-c"), file("1-s-d", "gone#noun#1")],
+      new Set(["1-s-b"]),
+      new Set(["perro#noun#1"]),
+    );
+    expect(r.upload.map((f) => f.key)).toEqual(["1-s-a", "1-s-c"]);
+    expect(r.waiting.map((f) => f.key)).toEqual(["1-s-d"]);
   });
 
   it("lists known and new words separately", () => {
