@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { eq } from "drizzle-orm";
+import { eq, inArray } from "drizzle-orm";
 import { afterAll, describe, expect, it } from "vitest";
 import { exportUserData } from "@/lib/account/data";
 import { importContent } from "@/lib/content/import";
@@ -310,12 +310,19 @@ describe("reviewing reports", () => {
   });
 
   it("goes on to the next reported sense, not the next live one", async () => {
-    const first = await liveSense();
-    const second = await liveSense();
-    await reportFrom(first);
-    await reportFrom(second);
-    const [s] = await getDb().select().from(sense).where(eq(sense.id, first));
+    const a = await liveSense();
+    const b = await liveSense();
+    await reportFrom(a);
+    await reportFrom(b);
+    // Both have the same rank and random keys: start from the one that sorts first, so
+    // there is always a next one.
+    const rows = await getDb()
+      .select()
+      .from(sense)
+      .where(inArray(sense.id, [a, b]));
+    const [s] = rows.sort((x, y) => x.key.localeCompare(y.key));
     const next = await nextInQueue(getDb(), s!, "reported");
+    expect(next).not.toBeNull();
     const queue = await reviewQueue(getDb(), { status: "reported", limit: 1_000_000 });
     expect(queue.rows.map((r) => r.senseId)).toContain(next);
   });
