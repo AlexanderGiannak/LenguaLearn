@@ -263,6 +263,18 @@ export type ReadingFile = {
   reviewedAt: string | null;
 };
 
+/**
+ * The texts to upload: only those the site does not have. An uploaded text belongs to the
+ * review tool, where a reviewer may fix its translation or question; uploading the local
+ * copy again would overwrite the fix and send it back to review.
+ */
+export function textsToUpload(
+  files: readonly ReadingFile[],
+  onSite: ReadonlySet<string>,
+): ReadingFile[] {
+  return files.filter((f) => !onSite.has(f.key)).sort((a, b) => a.key.localeCompare(b.key));
+}
+
 /** One level's texts as an import file. A text with any failure arrives as a draft. */
 export function toReadingImport(files: readonly ReadingFile[]): ImportPayloadInput {
   return {

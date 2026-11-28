@@ -4,6 +4,7 @@ import {
   normalizeText,
   passageKey,
   readingReviewFailures,
+  textsToUpload,
   toReadingImport,
   vocabularyLines,
   type GeneratedText,
@@ -146,6 +147,24 @@ describe("review and import", () => {
     const parsed = importPayloadSchema.parse(payload);
     expect(parsed.passages[0]!.status).toBe("draft");
     expect(parsed.passages[0]!.key).toMatch(/^1-s-[0-9a-f]{10}$/);
+  });
+
+  it("uploads only texts the site does not have, so reviewers' fixes are kept", () => {
+    const file = (key: string) => ({
+      key,
+      level: 1,
+      kind: "sentence" as const,
+      generatedAt: new Date().toISOString(),
+      text: good,
+      tags: [],
+      failures: [],
+      reviewedAt: null,
+    });
+    expect(
+      textsToUpload([file("1-s-b"), file("1-s-a"), file("1-s-c")], new Set(["1-s-b"])).map(
+        (f) => f.key,
+      ),
+    ).toEqual(["1-s-a", "1-s-c"]);
   });
 
   it("lists known and new words separately", () => {

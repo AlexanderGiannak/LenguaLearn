@@ -15,7 +15,7 @@
 // that stops (budget, out of credit) resumes when run again.
 import Anthropic from "@anthropic-ai/sdk";
 import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
-import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import OpenAI from "openai";
 import { zodTextFormat } from "openai/helpers/zod";
 import type { PassageKind } from "../../lib/content/constants.ts";
@@ -30,6 +30,7 @@ import {
   readingReviewSchema,
   requestFor,
   TEXTS_PER_REQUEST,
+  textsToUpload,
   toReadingImport,
   vocabularyLines,
   type ReadingFile,
@@ -322,8 +323,17 @@ if (!stop) {
 
 // --- Import file -------------------------------------------------------------------------
 
+// Upload files hold only texts the site does not have yet (see textsToUpload). Old ones for
+// the level are removed first, so content:upload never resends an uploaded text.
+function toUpload(): ReadingFile[] {
+  return textsToUpload(keep, new Set(siteStatus.keys()));
+}
+
 function writeImport(): void {
-  const files = keep.sort((a, b) => a.key.localeCompare(b.key));
+  for (const n of readdirSync(dirs.import)) {
+    if (new RegExp(`^reading-${level}-\\d+\\.json$`).test(n)) rmSync(new URL(n, dirs.import));
+  }
+  const files = toUpload();
   for (let i = 0; i < files.length; i += 200) {
     const path = new URL(`reading-${level}-${i / 200 + 1}.json`, dirs.import);
     writeFileSync(path, JSON.stringify(toReadingImport(files.slice(i, i + 200)), null, 2) + "\n");
@@ -331,9 +341,10 @@ function writeImport(): void {
 }
 
 writeImport();
-const clean = keep.filter((f) => f.reviewedAt && f.failures.length === 0).length;
+const upload = toUpload();
+const clean = upload.filter((f) => f.reviewedAt && f.failures.length === 0).length;
 console.log(
-  `${formatUsd(spent)} spent. Level ${level} has ${keep.length} texts ready to upload ` +
+  `${formatUsd(spent)} spent. Level ${level} has ${upload.length} new texts ready to upload ` +
     `(${clean} passed every check; the rest arrive as drafts with what was found).` +
     "\nRun npm run content:upload to send them to the review tool.",
 );
