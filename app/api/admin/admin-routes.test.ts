@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { hashAdminToken } from "@/lib/admin/auth";
 import { GET as audioGet, POST as audioPost } from "./audio/route";
 import { GET as imagesGet, POST as imagesPost } from "./images/route";
+import { GET as readingGet } from "./reading/route";
 import { POST as importPost } from "./import/route";
 import { POST as statusPost } from "./status/route";
 
@@ -118,6 +119,21 @@ describe("GET /api/admin/audio", () => {
 
   it("rejects an unknown query parameter", async () => {
     expect((await get({ authorization: `Bearer ${TOKEN}` }, "?status=live")).status).toBe(400);
+  });
+});
+
+describe("GET /api/admin/reading", () => {
+  const get = (headers: Record<string, string>, query = "") =>
+    readingGet(new Request(`http://localhost/api/admin/reading${query}`, { headers }));
+
+  it("rejects a request without the token, browser requests and a missing level", async () => {
+    expect((await get({}, "?level=1")).status).toBe(401);
+    expect(
+      (await get({ authorization: `Bearer ${TOKEN}`, origin: "https://evil.example" }, "?level=1"))
+        .status,
+    ).toBe(403);
+    expect((await get({ authorization: `Bearer ${TOKEN}` })).status).toBe(400);
+    expect((await get({ authorization: `Bearer ${TOKEN}` }, "?level=0")).status).toBe(400);
   });
 });
 

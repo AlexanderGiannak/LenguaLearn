@@ -1,4 +1,5 @@
-// Content pipeline: uploads the files in content/import/ (written by content:check) and the
+// Content pipeline: uploads the files in content/import/ (written by content:check and
+// content:reading) and the
 // placement pseudowords (content/pseudowords.json) through the admin import endpoint. It never publishes: senses arrive as ai_checked or draft, and
 // reach students only after review (spec: status flow).
 //
@@ -28,7 +29,7 @@ const dir = new URL("../../content/import/", import.meta.url);
 const pseudowordsFile = new URL("../../content/pseudowords.json", import.meta.url);
 const files = existsSync(dir)
   ? readdirSync(dir)
-      .filter((n) => /^import-\d+\.json$/.test(n))
+      .filter((n) => /^(import|reading-\d+)-\d+\.json$/.test(n))
       .sort()
   : [];
 
