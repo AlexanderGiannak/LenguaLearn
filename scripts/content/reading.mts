@@ -120,14 +120,17 @@ const site = (await res.json()) as {
   passages: { key: string; kind: PassageKind; text: string; status: string }[];
 };
 const senses = new Map(site.senses.map((s) => [s.key, s]));
+const siteStatus = new Map(site.passages.map((p) => [p.key, p.status]));
+// A text a reviewer rejected stays out of the count and the upload, but is never repeated.
+const keep = [...local.values()].filter((f) => siteStatus.get(f.key) !== "retired");
+// The upload files are rebuilt from what the site has now, before any way out of this
+// script, so a stale file can never resend a text a reviewer has since fixed.
+writeImport();
 const known = site.senses.filter((s) => s.level <= level).length;
 if (known === 0) {
   console.log(`Level ${level} has no live words on ${baseUrl} yet. Publish some first.`);
   process.exit(0);
 }
-const siteStatus = new Map(site.passages.map((p) => [p.key, p.status]));
-// A text a reviewer rejected stays out of the count and the upload, but is never repeated.
-const keep = [...local.values()].filter((f) => siteStatus.get(f.key) !== "retired");
 const texts = new Set([
   ...site.passages.map((p) => p.text),
   ...[...local.values()].map((f) => f.text.text),
