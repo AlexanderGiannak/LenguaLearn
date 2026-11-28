@@ -66,8 +66,19 @@ async function wordsOf(db: Db, ids: number[]) {
 }
 
 type Knowledge = Awaited<ReturnType<typeof knowledge>>;
+type Words = { senseId: number | null; level: number }[];
 
-function coverageOf(words: { senseId: number | null; level: number }[], k: Knowledge) {
+/**
+ * Whether the learner may be offered a text with these words: enough of them known, and
+ * none paused. A paused sense has open learner reports and is taught to no one new until
+ * it is reviewed (lib/review/reports.ts), so a text showing it as a word to study waits too.
+ */
+function offerable(words: Words, k: Knowledge): boolean {
+  if (words.some((w) => w.senseId !== null && k.content.paused.has(w.senseId))) return false;
+  return offerText(coverageOf(words, k));
+}
+
+function coverageOf(words: Words, k: Knowledge) {
   return textCoverage(
     words.map((w) =>
       w.senseId === null ? { senseId: null } : { senseId: w.senseId, level: w.level },
@@ -78,7 +89,7 @@ function coverageOf(words: { senseId: number | null; level: number }[], k: Knowl
 
 /**
  * A text this learner may open: servable, reading unlocked for them, at most one level up,
- * and enough of its words known. The same rule as the list, so a text cannot be reached
+ * and offerable (enough words known, none paused). The same rule as the list, so a text cannot be reached
  * by its id when the list would not offer it. Not found otherwise, as for a missing text.
  */
 async function openable(db: Db, userId: string, passageId: number, now: Date) {
@@ -91,7 +102,7 @@ async function openable(db: Db, userId: string, passageId: number, now: Date) {
     throw new HttpError(404, "not found");
   }
   const words = (await wordsOf(db, [p.id])).get(p.id) ?? [];
-  if (!offerText(coverageOf(words, k))) throw new HttpError(404, "not found");
+  if (!offerable(words, k)) throw new HttpError(404, "not found");
   return { p, k };
 }
 
@@ -123,8 +134,8 @@ export async function readingList(userId: string, now = new Date()) {
     ).map((r) => r.passageId),
   );
   const offered = texts
+    .filter((t) => offerable(words.get(t.id) ?? [], k))
     .map((t) => ({ ...t, coverage: coverageOf(words.get(t.id) ?? [], k), read: read.has(t.id) }))
-    .filter((t) => offerText(t.coverage))
     .sort((a, b) => Number(a.read) - Number(b.read) || b.level - a.level || a.id - b.id)
     .slice(0, MAX_LISTED);
   return { unlocked: true as const, level, texts: offered };

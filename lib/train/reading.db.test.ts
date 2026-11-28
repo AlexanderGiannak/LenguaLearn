@@ -6,7 +6,15 @@ import { importContent } from "@/lib/content/import";
 import { importPayloadSchema } from "@/lib/content/import-schema";
 import { applyStatusChanges } from "@/lib/content/status-changes";
 import { getDb, getSql } from "@/lib/db/client";
-import { issuedQuestion, learnerProfile, sense, studyRequest, user } from "@/lib/db/schema";
+import {
+  contentReport,
+  issuedQuestion,
+  learnerProfile,
+  sense,
+  studyRequest,
+  user,
+} from "@/lib/db/schema";
+import { REPORT_CONFIG } from "@/lib/review/reports";
 import { abilityForLevel } from "@/lib/engine/ability";
 import { ENGINE_CONFIG } from "@/lib/engine/config";
 import { clearTrainingContentCache } from "./content";
@@ -206,5 +214,47 @@ describe("reading a text and adding words to study", () => {
             ).senseId
           : null;
     expect(first).toBe(ids["lápiz#noun#1"]);
+  });
+});
+
+describe("paused words", () => {
+  it("holds back a text while one of its words is paused by learner reports", async () => {
+    const u = await learner(2);
+    const reporters = await Promise.all(
+      Array.from({ length: REPORT_CONFIG.pauseAt }, () => learner(1)),
+    );
+    const reports = await getDb()
+      .insert(contentReport)
+      .values(
+        reporters.map((reporterId) => ({
+          senseId: ids["lápiz#noun#1"]!,
+          reporterId,
+          reason: "wrong_meaning" as const,
+        })),
+      )
+      .returning({ id: contentReport.id });
+    clearTrainingContentCache();
+    try {
+      const r = await readingList(u);
+      if (!r.unlocked) throw new Error("expected reading to be open");
+      expect(r.texts.map((t) => t.id)).not.toContain(ids.long);
+      await expect(readingText(u, ids.long!)).rejects.toMatchObject({ status: 404 });
+      await expect(addToStudy(u, ids.long!, ids["lápiz#noun#1"]!)).rejects.toMatchObject({
+        status: 404,
+      });
+    } finally {
+      // Reviewed: the word and its text come back.
+      await getDb()
+        .update(contentReport)
+        .set({ resolvedAt: new Date() })
+        .where(
+          inArray(
+            contentReport.id,
+            reports.map((x) => x.id),
+          ),
+        );
+      clearTrainingContentCache();
+    }
+    expect((await readingText(u, ids.long!)).id).toBe(ids.long);
   });
 });
