@@ -55,6 +55,7 @@ if (uploads.length === 0) {
 }
 
 const totals: Record<string, number> = {};
+let refused = 0;
 for (const { name, body } of uploads) {
   const res = await fetch(`${baseUrl}/api/admin/import`, {
     method: "POST",
@@ -62,6 +63,16 @@ for (const { name, body } of uploads) {
     body,
   });
   const text = await res.text();
+  const reading = /^reading-(\d+)-/.exec(name);
+  if (!res.ok && reading) {
+    // Most likely a word it links stopped being live since content:reading wrote it. The file
+    // is rebuilt from the site's current words by running content:reading again; the other
+    // files are not held up.
+    console.error(`${name} was refused (${res.status}): ${text}`);
+    console.error(`Run npm run content:reading -- --level ${reading[1]} again to rebuild it.`);
+    refused++;
+    continue;
+  }
   if (!res.ok) {
     // Each file is one transaction: earlier files are in, this one and later ones are not.
     console.error(`${name} was refused (${res.status}): ${text}`);
@@ -78,3 +89,4 @@ for (const { name, body } of uploads) {
   console.log(`${name}:`, counts);
 }
 console.log("Total:", totals);
+if (refused) process.exit(1);
