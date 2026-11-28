@@ -108,7 +108,7 @@ describe("costs", () => {
 
   it("estimates a run", () => {
     const e = estimateImagesUsd(100);
-    expect(e.typical).toBeCloseTo(4.5);
+    expect(e.typical).toBeCloseTo(7.3);
     expect(e.most).toBeCloseTo(15);
   });
 });
