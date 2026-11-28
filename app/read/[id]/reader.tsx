@@ -46,10 +46,10 @@ export function Reader({ data }: { data: ReadingText }) {
     setDone(true);
   }
 
-  // The text, with each linked word a button. Inline words in a sentence are exempt from the
-  // 44px target size (WCAG 2.5.8); every new word also has a full-size button below. Each
-  // word is kept on one line with the punctuation touching it ("¿", "mesa."): a browser may
-  // otherwise break the line right after a button.
+  // The text, with each linked word a button of at least 44×44px (short words get a little
+  // space around them; the 48px line height holds the height). Each word is kept on one line
+  // with the punctuation touching it ("¿", "mesa."): a browser may otherwise break the line
+  // right after a button.
   const parts: React.ReactNode[] = [];
   const gaps = data.words.map((w, i) => data.text.slice(i ? data.words[i - 1]!.end : 0, w.start));
   const tail = data.text.slice(data.words.at(-1)?.end ?? 0);
@@ -74,7 +74,7 @@ export function Reader({ data }: { data: ReadingText }) {
             type="button"
             onClick={() => setOpen(open === i ? null : i)}
             aria-expanded={open === i}
-            className={`rounded px-0.5 py-1.5 ${focusRing} ${
+            className={`inline-flex min-h-11 min-w-11 items-center justify-center rounded px-0.5 align-middle ${focusRing} ${
               open === i
                 ? "bg-brand-100 dark:bg-brand-900"
                 : w.known

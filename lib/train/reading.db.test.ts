@@ -38,6 +38,8 @@ beforeAll(async () => {
   );
   await publish((await importContent(getDb(), seed)).rows);
   const fn = { untaught: "function" as const };
+  const casa = { sense: "casa#noun#1" };
+  const grande = { sense: "grande#adjective#1" };
   const texts = importPayloadSchema.parse({
     lemmas: [],
     passages: [
@@ -61,6 +63,26 @@ beforeAll(async () => {
         source: "ai",
         status: "ai_checked",
       },
+      {
+        // 22 of 23 words known by a level-2 learner: over the 95% bar, with one new word.
+        key: `${tag}-2-p-long`,
+        kind: "passage",
+        level: 2,
+        text: "La casa grande y la casa grande. La casa grande y la casa grande. La casa grande y la casa y el lápiz.",
+        translation:
+          "The big house and the big house. The big house and the big house. The big house and the house and the pencil.",
+        question: {
+          prompt: "What is at the end?",
+          options: ["A pencil.", "A dog.", "A cat.", "A car."],
+          answer: 0,
+        },
+        words: [
+          ...[1, 2].flatMap(() => [fn, casa, grande, fn, fn, casa, grande]),
+          ...[fn, casa, grande, fn, fn, casa, fn, fn, { sense: "lápiz#noun#1" }],
+        ],
+        source: "ai",
+        status: "ai_checked",
+      },
     ],
   });
   const report = await importContent(getDb(), texts);
@@ -69,7 +91,7 @@ beforeAll(async () => {
   const senses = await getDb()
     .select({ id: sense.id, key: sense.key })
     .from(sense)
-    .where(inArray(sense.key, ["lápiz#noun#1", "casa#noun#1"]));
+    .where(inArray(sense.key, ["lápiz#noun#1", "casa#noun#1", "hermano#noun#1"]));
   for (const s of senses) ids[s.key] = s.id;
   clearTrainingContentCache();
 });
@@ -123,19 +145,33 @@ describe("the reading list", () => {
 describe("reading a text and adding words to study", () => {
   it("shows which words are new, and adds one to study once", async () => {
     const u = await learner(2);
-    const t = await readingText(u, ids.lapiz!);
-    expect(t.words.map((w) => w.known)).toEqual([true, false, true]);
-    expect(await addToStudy(u, ids.lapiz!, ids["lápiz#noun#1"]!)).toEqual({
+    const t = await readingText(u, ids.long!);
+    expect(t.words.filter((w) => !w.known).map((w) => w.senseId)).toEqual([ids["lápiz#noun#1"]]);
+    expect(await addToStudy(u, ids.long!, ids["lápiz#noun#1"]!)).toEqual({
       added: true,
       studying: true,
     });
-    expect((await addToStudy(u, ids.lapiz!, ids["lápiz#noun#1"]!)).added).toBe(false);
-    expect((await readingText(u, ids.lapiz!)).words[1]!.studying).toBe(true);
+    expect((await addToStudy(u, ids.long!, ids["lápiz#noun#1"]!)).added).toBe(false);
+    expect((await readingText(u, ids.long!)).words.at(-1)!.studying).toBe(true);
+  });
+
+  it("refuses a text the list would not offer, even by its id", async () => {
+    const u = await learner(2);
+    // Under the 95% bar for this learner (2 of 3 words known).
+    await expect(readingText(u, ids.lapiz!)).rejects.toMatchObject({ status: 404 });
+    await expect(markRead(u, ids.lapiz!)).rejects.toMatchObject({ status: 404 });
+    await expect(addToStudy(u, ids.lapiz!, ids["lápiz#noun#1"]!)).rejects.toMatchObject({
+      status: 404,
+    });
+    // Reading is closed below the minimum level.
+    const beginner = await learner(1);
+    await expect(readingText(beginner, ids.casa!)).rejects.toMatchObject({ status: 404 });
+    await expect(markRead(beginner, ids.casa!)).rejects.toMatchObject({ status: 404 });
   });
 
   it("refuses a word that is not in the text, and too many waiting words", async () => {
     const u = await learner(2);
-    await expect(addToStudy(u, ids.lapiz!, ids["casa#noun#1"]!)).rejects.toMatchObject({
+    await expect(addToStudy(u, ids.long!, ids["hermano#noun#1"]!)).rejects.toMatchObject({
       status: 404,
     });
     const others = await getDb()
@@ -150,14 +186,14 @@ describe("reading a text and adding words to study", () => {
     await getDb()
       .insert(studyRequest)
       .values(fill.map((senseId) => ({ userId: u, senseId })));
-    await expect(addToStudy(u, ids.lapiz!, ids["lápiz#noun#1"]!)).rejects.toMatchObject({
+    await expect(addToStudy(u, ids.long!, ids["lápiz#noun#1"]!)).rejects.toMatchObject({
       status: 409,
     });
   });
 
   it("teaches a requested word before the frequency order", async () => {
     const u = await learner(2);
-    await addToStudy(u, ids.lapiz!, ids["lápiz#noun#1"]!);
+    await addToStudy(u, ids.long!, ids["lápiz#noun#1"]!);
     const { screen } = await svc.startSession(u, { audio: false });
     const first =
       screen.kind === "intro"

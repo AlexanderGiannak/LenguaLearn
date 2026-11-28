@@ -65,12 +65,43 @@ async function wordsOf(db: Db, ids: number[]) {
   return byPassage;
 }
 
+type Knowledge = Awaited<ReturnType<typeof knowledge>>;
+
+function coverageOf(words: { senseId: number | null; level: number }[], k: Knowledge) {
+  return textCoverage(
+    words.map((w) =>
+      w.senseId === null ? { senseId: null } : { senseId: w.senseId, level: w.level },
+    ),
+    k.knows,
+  );
+}
+
+/**
+ * A text this learner may open: servable, reading unlocked for them, at most one level up,
+ * and enough of its words known. The same rule as the list, so a text cannot be reached
+ * by its id when the list would not offer it. Not found otherwise, as for a missing text.
+ */
+async function openable(db: Db, userId: string, passageId: number, now: Date) {
+  const [p] = await db
+    .select()
+    .from(passage)
+    .where(and(eq(passage.id, passageId), servablePassage()));
+  const k = await knowledge(db, userId, now);
+  if (!p || !readingUnlocked(k.level) || p.level > k.level + 1) {
+    throw new HttpError(404, "not found");
+  }
+  const words = (await wordsOf(db, [p.id])).get(p.id) ?? [];
+  if (!offerText(coverageOf(words, k))) throw new HttpError(404, "not found");
+  return { p, k };
+}
+
 const MAX_LISTED = 30;
 
 /** The texts offered to this learner: unread first, then the harder ones. */
 export async function readingList(userId: string, now = new Date()) {
   const db = getDb();
-  const { level, knows } = await knowledge(db, userId, now);
+  const k = await knowledge(db, userId, now);
+  const { level } = k;
   if (!readingUnlocked(level)) {
     return { unlocked: false as const, level, minLevel: ENGINE_CONFIG.reading.minLevel };
   }
@@ -92,12 +123,7 @@ export async function readingList(userId: string, now = new Date()) {
     ).map((r) => r.passageId),
   );
   const offered = texts
-    .map((t) => {
-      const ws = (words.get(t.id) ?? []).map((w) =>
-        w.senseId === null ? { senseId: null } : { senseId: w.senseId, level: w.level },
-      );
-      return { ...t, coverage: textCoverage(ws, knows), read: read.has(t.id) };
-    })
+    .map((t) => ({ ...t, coverage: coverageOf(words.get(t.id) ?? [], k), read: read.has(t.id) }))
     .filter((t) => offerText(t.coverage))
     .sort((a, b) => Number(a.read) - Number(b.read) || b.level - a.level || a.id - b.id)
     .slice(0, MAX_LISTED);
@@ -107,12 +133,10 @@ export async function readingList(userId: string, now = new Date()) {
 /** One text for the reader, with each word's meaning and whether the learner knows it. */
 export async function readingText(userId: string, passageId: number, now = new Date()) {
   const db = getDb();
-  const [p] = await db
-    .select()
-    .from(passage)
-    .where(and(eq(passage.id, passageId), servablePassage()));
-  if (!p) throw new HttpError(404, "not found");
-  const { knows, content } = await knowledge(db, userId, now);
+  const {
+    p,
+    k: { knows, content },
+  } = await openable(db, userId, passageId, now);
   const words = await db
     .select({
       start: passageWord.startOffset,
@@ -167,23 +191,25 @@ export async function readingText(userId: string, passageId: number, now = new D
 export type ReadingText = Awaited<ReturnType<typeof readingText>>;
 
 /** Marks a text read. Only that and when: the comprehension answer is not kept. */
-export async function markRead(userId: string, passageId: number) {
+export async function markRead(userId: string, passageId: number, now = new Date()) {
   const db = getDb();
-  const [p] = await db
-    .select({ id: passage.id })
-    .from(passage)
-    .where(and(eq(passage.id, passageId), servablePassage()));
-  if (!p) throw new HttpError(404, "not found");
+  await openable(db, userId, passageId, now);
   await db.insert(passageRead).values({ userId, passageId }).onConflictDoNothing();
   return { read: true };
 }
 
 /**
- * Adds a word met while reading to the learner's study list. It must be a live sense in the
- * text they are reading, and they may have only so many waiting to be introduced.
+ * Adds a word met while reading to the learner's study list. It must be a live sense in a
+ * text they may open, and they may have only so many waiting to be introduced.
  */
-export async function addToStudy(userId: string, passageId: number, senseId: number) {
+export async function addToStudy(
+  userId: string,
+  passageId: number,
+  senseId: number,
+  now = new Date(),
+) {
   const db = getDb();
+  await openable(db, userId, passageId, now);
   return db.transaction(async (tx) => {
     const [inText] = await tx
       .select({ senseId: passageWord.senseId })
