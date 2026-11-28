@@ -156,6 +156,7 @@ export function generationPrompt(need: PickNeed, rejectedReason?: string | null)
     "Style: a clear, realistic photograph with one main subject, plain uncluttered background, natural light.",
     "No text, letters, numbers, signs, labels, logos or watermarks anywhere in the picture.",
     "No real or famous people and no brands. Suitable for a school.",
+    "Any people are seen from a distance, from the side or from behind, never as a close-up of a face.",
     ...(rejectedReason
       ? [`Avoid what a reviewer disliked in an earlier picture: ${rejectedReason}`]
       : []),
@@ -174,11 +175,12 @@ export function generatedUsd(usage?: { input_tokens?: number; output_tokens?: nu
 
 /**
  * The cost of a run: typically one pick per sense and a generated picture (with its check)
- * for about half; at most two generations and three picks per sense.
+ * for nearly all, since library photos rarely pass the no-text rule (the 11-sense trial on
+ * 2026-11-28 used none); at most two generations and three picks per sense.
  */
 export function estimateImagesUsd(senses: number): { typical: number; most: number } {
   return {
-    typical: senses * (USD_PER_PICK + 0.5 * (USD_PER_GENERATED + USD_PER_PICK)),
+    typical: senses * (USD_PER_PICK + 0.9 * (USD_PER_GENERATED + USD_PER_PICK)),
     most: senses * (3 * USD_PER_PICK + 2 * USD_PER_GENERATED),
   };
 }
