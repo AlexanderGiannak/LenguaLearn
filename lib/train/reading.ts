@@ -14,6 +14,7 @@ import { recall } from "@/lib/engine/cards";
 import { ENGINE_CONFIG } from "@/lib/engine/config";
 import { knowsSense, offerText, readingUnlocked, textCoverage } from "@/lib/engine/reading";
 import { HttpError } from "@/lib/http/handler";
+import { servablePassage } from "@/lib/content/passages";
 import { getTrainingContent } from "./content";
 import { getProfile, toCard } from "./store";
 
@@ -22,23 +23,6 @@ import { getProfile, toCard } from "./store";
 // on the server, from their own cards. Their known words never leave the server.
 
 type Db = ReturnType<typeof getDb>;
-
-/**
- * Live texts whose every linked sense is still live: a sense retired after the text was
- * published takes the text out of reading until it is fixed.
- */
-function liveTexts() {
-  return and(
-    eq(passage.status, "live"),
-    notExists(
-      getDb()
-        .select({ one: sql`1` })
-        .from(passageWord)
-        .innerJoin(sense, eq(sense.id, passageWord.senseId))
-        .where(and(eq(passageWord.passageId, passage.id), sql`${sense.status} <> 'live'`)),
-    ),
-  );
-}
 
 /** The learner's level, start level, and a "knows this sense" test from their cards. */
 async function knowledge(db: Db, userId: string, now: Date) {
@@ -94,7 +78,7 @@ export async function readingList(userId: string, now = new Date()) {
   const texts = await db
     .select({ id: passage.id, kind: passage.kind, level: passage.level, text: passage.text })
     .from(passage)
-    .where(and(liveTexts(), sql`${passage.level} <= ${level + 1}`));
+    .where(and(servablePassage(), sql`${passage.level} <= ${level + 1}`));
   const words = await wordsOf(
     db,
     texts.map((t) => t.id),
@@ -126,7 +110,7 @@ export async function readingText(userId: string, passageId: number, now = new D
   const [p] = await db
     .select()
     .from(passage)
-    .where(and(eq(passage.id, passageId), liveTexts()));
+    .where(and(eq(passage.id, passageId), servablePassage()));
   if (!p) throw new HttpError(404, "not found");
   const { knows, content } = await knowledge(db, userId, now);
   const words = await db
@@ -188,7 +172,7 @@ export async function markRead(userId: string, passageId: number) {
   const [p] = await db
     .select({ id: passage.id })
     .from(passage)
-    .where(and(eq(passage.id, passageId), liveTexts()));
+    .where(and(eq(passage.id, passageId), servablePassage()));
   if (!p) throw new HttpError(404, "not found");
   await db.insert(passageRead).values({ userId, passageId }).onConflictDoNothing();
   return { read: true };
@@ -209,7 +193,7 @@ export async function addToStudy(userId: string, passageId: number, senseId: num
         and(
           eq(passageWord.passageId, passageId),
           eq(passageWord.senseId, senseId),
-          eq(passage.status, "live"),
+          servablePassage(),
         ),
       )
       .limit(1);
