@@ -6,7 +6,15 @@ import { importPayloadSchema, type ImportPayloadInput } from "@/lib/content/impo
 import { applyStatusChanges, StatusChangeError } from "@/lib/content/status-changes";
 import { getDb, getSql } from "@/lib/db/client";
 import { BadRequest } from "@/lib/http/handler";
-import { contentRevision, passage, passageWord, reviewLog, user } from "@/lib/db/schema";
+import {
+  contentRevision,
+  lemma,
+  passage,
+  passageWord,
+  reviewLog,
+  sense,
+  user,
+} from "@/lib/db/schema";
 import type { Reviewer } from "./access";
 import { servablePassage } from "@/lib/content/passages";
 import { approvePassage, editPassage, passageForReview, rejectPassage } from "./passages";
@@ -228,6 +236,18 @@ describe("reviewing and publishing passages", () => {
     await applyStatusChanges(getDb(), [{ table: "sense", id: senseIds[0]!, to: "draft" }]);
     await approveSense(getDb(), reviewer, senseIds[0]!);
     await publishApproved(getDb(), admin);
+    expect(await servable()).toBe(true);
+
+    // The same when only a word's lemma leaves live (a re-import sends it back to draft while
+    // its sense stays live): learners never see a word whose lemma is not live.
+    const [row] = await getDb()
+      .select({ lemmaId: sense.lemmaId })
+      .from(sense)
+      .where(eq(sense.id, senseIds[0]!));
+    const lemmaId = row!.lemmaId;
+    await getDb().update(lemma).set({ status: "draft" }).where(eq(lemma.id, lemmaId));
+    expect(await servable()).toBe(false);
+    await getDb().update(lemma).set({ status: "live" }).where(eq(lemma.id, lemmaId));
     expect(await servable()).toBe(true);
   });
 
