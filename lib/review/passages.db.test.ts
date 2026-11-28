@@ -8,6 +8,7 @@ import { getDb, getSql } from "@/lib/db/client";
 import { BadRequest } from "@/lib/http/handler";
 import { contentRevision, passage, passageWord, reviewLog, user } from "@/lib/db/schema";
 import type { Reviewer } from "./access";
+import { servablePassage } from "@/lib/content/passages";
 import { approvePassage, editPassage, passageForReview, rejectPassage } from "./passages";
 import { approveSense, publishApproved } from "./service";
 
@@ -189,6 +190,45 @@ describe("reviewing and publishing passages", () => {
     const result = await publishApproved(getDb(), admin);
     expect(result.passages).toBeGreaterThanOrEqual(1);
     expect(await statusOf(id)).toBe("live");
+  });
+
+  it("holds a live passage back while one of its senses is not live", async () => {
+    const { sentence } = await setup();
+    const id = (await load([sentence])).rows[0]!.id;
+    const reviewer = await makeReviewer(false);
+    const admin = await makeReviewer(true);
+    const senseIds = [
+      ...new Set(
+        (
+          await getDb()
+            .select({ senseId: passageWord.senseId })
+            .from(passageWord)
+            .where(eq(passageWord.passageId, id))
+        ).flatMap((r) => (r.senseId ? [r.senseId] : [])),
+      ),
+    ];
+    for (const s of senseIds) await approveSense(getDb(), reviewer, s);
+    await approvePassage(getDb(), reviewer, id);
+    await publishApproved(getDb(), admin);
+    const servable = async () =>
+      (
+        await getDb()
+          .select({ id: passage.id })
+          .from(passage)
+          .where(and(eq(passage.id, id), servablePassage()))
+      ).length === 1;
+    expect(await servable()).toBe(true);
+
+    // A sense leaves live (retired here; an edit sending it back to review is the same): the
+    // text is held back but stays live.
+    await applyStatusChanges(getDb(), [{ table: "sense", id: senseIds[0]!, to: "retired" }]);
+    expect(await statusOf(id)).toBe("live");
+    expect(await servable()).toBe(false);
+    // Revived and reviewed again, it comes back by itself.
+    await applyStatusChanges(getDb(), [{ table: "sense", id: senseIds[0]!, to: "draft" }]);
+    await approveSense(getDb(), reviewer, senseIds[0]!);
+    await publishApproved(getDb(), admin);
+    expect(await servable()).toBe(true);
   });
 
   it("saves a fixed translation as a draft and refuses a stale save", async () => {
