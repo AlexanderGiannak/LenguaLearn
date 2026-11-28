@@ -7,7 +7,8 @@ import { getDb } from "@/lib/db/client";
 // may use and which texts the level already has. Content only: nothing about learners.
 
 const querySchema = z.strictObject({
-  level: z.coerce.number().int().min(1).max(1000),
+  // No level ceiling (spec: Levels); the bound is only the database's integer range.
+  level: z.coerce.number().int().min(1).max(2_147_483_646),
 });
 
 export async function GET(request: Request) {

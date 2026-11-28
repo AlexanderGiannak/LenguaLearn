@@ -208,6 +208,7 @@ console.log(
 );
 if (writeEstimate + reviewEstimate > budget) {
   console.log("That is over the --budget. Nothing was sent.");
+  writeImport();
   process.exit(0);
 }
 if (!yes) {
