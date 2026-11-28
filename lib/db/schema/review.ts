@@ -13,7 +13,7 @@ import {
 } from "drizzle-orm/pg-core";
 import { REPORT_REASONS } from "@/lib/review/report-reasons";
 import { user } from "./auth";
-import { pseudoword, sense } from "./content";
+import { passage, pseudoword, sense } from "./content";
 
 export const REVIEW_ACTIONS = [
   "edit",
@@ -29,7 +29,7 @@ export const reviewAction = pgEnum("review_action", REVIEW_ACTIONS);
 
 /**
  * Every action in the review tool: who edited, approved, rejected or published which sense
- * or pseudoword, flagged a recording or rejected a picture, and why (a rejection's or flag's reason). Content only; reviewers are adult
+ * pseudoword or reading passage, flagged a recording or rejected a picture, and why (a rejection's or flag's reason). Content only; reviewers are adult
  * volunteers or the admin, never students.
  */
 export const reviewLog = pgTable(
@@ -41,12 +41,17 @@ export const reviewLog = pgTable(
     reviewerId: text("reviewer_id").references(() => user.id, { onDelete: "set null" }),
     senseId: integer("sense_id").references(() => sense.id),
     pseudowordId: integer("pseudoword_id").references(() => pseudoword.id),
+    passageId: integer("passage_id").references(() => passage.id),
     action: reviewAction("action").notNull(),
     reason: text("reason"),
   },
   (t) => [
     index("review_log_sense_idx").on(t.senseId, t.at),
-    check("review_log_one_target", sql`num_nonnulls(${t.senseId}, ${t.pseudowordId}) = 1`),
+    index("review_log_passage_idx").on(t.passageId, t.at),
+    check(
+      "review_log_one_target",
+      sql`num_nonnulls(${t.senseId}, ${t.pseudowordId}, ${t.passageId}) = 1`,
+    ),
   ],
 );
 

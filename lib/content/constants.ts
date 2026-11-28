@@ -56,3 +56,14 @@ export type RelationType = (typeof RELATION_TYPES)[number];
 
 /** Senses per level band (spec: Levels). There is deliberately no maximum level. */
 export const LEVEL_BAND_SIZE = 500;
+
+/** Reading practice (spec: Content pipeline, step 8): one sentence, or a passage of 3–5. */
+export const PASSAGE_KINDS = ["sentence", "passage"] as const;
+export type PassageKind = (typeof PASSAGE_KINDS)[number];
+
+/**
+ * Words in a reading text that are not taught as cards, so they count as known: function
+ * words (articles, prepositions, conjunctions), names, and numbers.
+ */
+export const UNTAUGHT_KINDS = ["function", "name", "number"] as const;
+export type UntaughtKind = (typeof UNTAUGHT_KINDS)[number];

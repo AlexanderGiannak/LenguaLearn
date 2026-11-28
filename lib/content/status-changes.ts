@@ -1,5 +1,6 @@
-import { eq, inArray } from "drizzle-orm";
+import { and, eq, inArray, ne } from "drizzle-orm";
 import type { getDb } from "@/lib/db/client";
+import { passageWord, sense } from "@/lib/db/schema";
 import type { ContentStatus } from "./constants";
 import { CONTENT_TABLES, type ContentTableName } from "./import";
 import { canTransition, type TransitionActor } from "./status";
@@ -20,7 +21,9 @@ export class StatusChangeError extends Error {
 
 /**
  * Applies a batch of status changes in one transaction. Every change must be an allowed
- * step (see status.ts); if any is not, nothing is applied.
+ * step (see status.ts); if any is not, nothing is applied. A passage may go live only once
+ * every sense it uses is live (after the batch), so a learner never reads a word that
+ * has not been reviewed.
  */
 export async function applyStatusChanges(
   db: Pick<ReturnType<typeof getDb>, "transaction">,
@@ -64,6 +67,22 @@ export async function applyStatusChanges(
     for (const c of applied) {
       const table = CONTENT_TABLES[c.table] as (typeof CONTENT_TABLES)["lemma"];
       await tx.update(table).set({ status: c.to, updatedAt: now }).where(eq(table.id, c.id));
+    }
+
+    const goingLive = applied
+      .filter((c) => c.table === "passage" && c.to === "live")
+      .map((c) => c.id);
+    if (goingLive.length > 0) {
+      const blocked = await tx
+        .selectDistinct({ passageId: passageWord.passageId })
+        .from(passageWord)
+        .innerJoin(sense, eq(sense.id, passageWord.senseId))
+        .where(and(inArray(passageWord.passageId, goingLive), ne(sense.status, "live")));
+      if (blocked.length > 0) {
+        throw new StatusChangeError(
+          blocked.map((b) => `passage ${b.passageId}: uses a sense that is not live`),
+        );
+      }
     }
     return applied;
   });

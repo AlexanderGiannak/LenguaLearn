@@ -15,6 +15,8 @@ import {
   image,
   lemma,
   misuse,
+  passage,
+  passageWord,
   pseudoword,
   relation,
   reviewLog,
@@ -579,12 +581,16 @@ export async function rejectImage(db: Db, reviewer: Reviewer, senseId: number, r
   });
 }
 
-/** Admin only: every approved row goes live. */
+/**
+ * Admin only: every approved row goes live. An approved passage waits (stays approved) while
+ * any sense it uses is neither live nor going live in this publish.
+ */
 export async function publishApproved(db: Db, reviewer: Reviewer) {
   requireAdmin(reviewer);
   return db.transaction(async (tx) => {
     const changes: StatusChange[] = [];
     for (const [name, t] of Object.entries(CONTENT_TABLES) as [ContentTableName, unknown][]) {
+      if (name === "passage") continue;
       const table = t as typeof lemma;
       const rows = await tx
         .select({ id: table.id })
@@ -592,19 +598,35 @@ export async function publishApproved(db: Db, reviewer: Reviewer) {
         .where(eq(table.status, "approved"));
       for (const r of rows) changes.push({ table: name, id: r.id, to: "live" });
     }
-    if (changes.length === 0) return { published: 0, senses: 0, pseudowords: 0 };
+    const readyPassages = await tx
+      .select({ id: passage.id })
+      .from(passage)
+      .where(
+        and(
+          eq(passage.status, "approved"),
+          sql`not exists (select 1 from ${passageWord} w join ${sense} s on s.id = w.sense_id
+            where w.passage_id = ${passage.id} and s.status not in ('live', 'approved'))`,
+        ),
+      );
+    for (const r of readyPassages) changes.push({ table: "passage", id: r.id, to: "live" });
+    if (changes.length === 0) return { published: 0, senses: 0, pseudowords: 0, passages: 0 };
     await applyStatusChanges(tx, changes);
-    const senseIds = changes.filter((c) => c.table === "sense").map((c) => c.id);
-    const pseudowordIds = changes.filter((c) => c.table === "pseudoword").map((c) => c.id);
+    const idsOf = (table: ContentTableName) =>
+      changes.filter((c) => c.table === table).map((c) => c.id);
+    const senseIds = idsOf("sense");
+    const pseudowordIds = idsOf("pseudoword");
+    const passageIds = idsOf("passage");
     const entries = [
       ...senseIds.map((senseId) => ({ senseId })),
       ...pseudowordIds.map((pseudowordId) => ({ pseudowordId })),
+      ...passageIds.map((passageId) => ({ passageId })),
     ].map((t) => ({ ...t, reviewerId: reviewer.id, action: "publish" as const }));
     if (entries.length) await tx.insert(reviewLog).values(entries);
     return {
       published: changes.length,
       senses: senseIds.length,
       pseudowords: pseudowordIds.length,
+      passages: passageIds.length,
     };
   });
 }
