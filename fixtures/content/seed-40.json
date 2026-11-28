@@ -2138,5 +2138,135 @@
       "text": "dulvecer",
       "status": "ai_checked"
     }
+  ],
+  "passages": [
+    {
+      "key": "fixture-1-s-hermano",
+      "kind": "sentence",
+      "level": 1,
+      "text": "Mi hermano tiene un perro pequeño.",
+      "translation": "My brother has a small dog.",
+      "words": [
+        {
+          "untaught": "function"
+        },
+        {
+          "sense": "hermano#noun#1"
+        },
+        {
+          "sense": "tener#verb#1"
+        },
+        {
+          "untaught": "function"
+        },
+        {
+          "sense": "perro#noun#1"
+        },
+        {
+          "sense": "pequeño#adjective#1"
+        }
+      ],
+      "source": "ai",
+      "status": "ai_checked"
+    },
+    {
+      "key": "fixture-1-s-familia",
+      "kind": "sentence",
+      "level": 1,
+      "text": "La familia toma agua en la mesa.",
+      "translation": "The family drinks water at the table.",
+      "words": [
+        {
+          "untaught": "function"
+        },
+        {
+          "sense": "familia#noun#1"
+        },
+        {
+          "sense": "tomar#verb#1"
+        },
+        {
+          "sense": "agua#noun#1"
+        },
+        {
+          "untaught": "function"
+        },
+        {
+          "untaught": "function"
+        },
+        {
+          "sense": "mesa#noun#1"
+        }
+      ],
+      "source": "ai",
+      "status": "ai_checked"
+    },
+    {
+      "key": "fixture-1-p-ana",
+      "kind": "passage",
+      "level": 1,
+      "text": "Ana tiene una casa grande. Su hermano va a la casa. Ellos toman agua en la mesa.",
+      "translation": "Ana has a big house. Her brother goes to the house. They drink water at the table.",
+      "question": {
+        "prompt": "Where do they drink water?",
+        "options": ["At the table.", "In a hospital.", "In a library.", "At a bookstore."],
+        "answer": 0
+      },
+      "words": [
+        {
+          "untaught": "name"
+        },
+        {
+          "sense": "tener#verb#1"
+        },
+        {
+          "untaught": "function"
+        },
+        {
+          "sense": "casa#noun#1"
+        },
+        {
+          "sense": "grande#adjective#1"
+        },
+        {
+          "untaught": "function"
+        },
+        {
+          "sense": "hermano#noun#1"
+        },
+        {
+          "sense": "ir#verb#1"
+        },
+        {
+          "untaught": "function"
+        },
+        {
+          "untaught": "function"
+        },
+        {
+          "sense": "casa#noun#1"
+        },
+        {
+          "untaught": "function"
+        },
+        {
+          "sense": "tomar#verb#1"
+        },
+        {
+          "sense": "agua#noun#1"
+        },
+        {
+          "untaught": "function"
+        },
+        {
+          "untaught": "function"
+        },
+        {
+          "sense": "mesa#noun#1"
+        }
+      ],
+      "source": "ai",
+      "status": "ai_checked"
+    }
   ]
 }

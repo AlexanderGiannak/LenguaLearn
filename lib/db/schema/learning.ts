@@ -16,7 +16,7 @@ import {
   varchar,
 } from "drizzle-orm/pg-core";
 import { user } from "./auth";
-import { example, sense } from "./content";
+import { example, passage, sense } from "./content";
 
 // Learner progress and the answer log (spec: Scheduling, Answer event log). Every row
 // belongs to a user and is deleted with the account.
@@ -250,4 +250,41 @@ export const vocabSnapshot = pgTable(
     size: integer("size").notNull(),
   },
   (t) => [primaryKey({ columns: [t.userId, t.day] })],
+);
+
+/**
+ * Reading texts a learner finished (spec: step 8), so the reader offers unread ones first.
+ * Only that they read it and when: comprehension answers are not kept.
+ */
+export const passageRead = pgTable(
+  "passage_read",
+  {
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    passageId: integer("passage_id")
+      .notNull()
+      .references(() => passage.id),
+    readAt: timestamp("read_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.passageId] })],
+);
+
+/**
+ * A word the learner met while reading and chose to study: it is taught next, after a
+ * class's focus words and before the frequency order. The row stays after the word is
+ * introduced; a studied word is simply skipped.
+ */
+export const studyRequest = pgTable(
+  "study_request",
+  {
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    senseId: integer("sense_id")
+      .notNull()
+      .references(() => sense.id),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.senseId] })],
 );

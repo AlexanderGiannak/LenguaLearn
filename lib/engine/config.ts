@@ -95,6 +95,18 @@ export const ENGINE_CONFIG = {
     probeRanks: [50, 300, 1000, 2500, 5000, 9000],
   },
 
+  /** Reading practice (spec: Content pipeline, step 8; owner, 2026-11-24). */
+  reading: {
+    /** A text is offered when at least this share of its words is known. */
+    coverage: 0.95,
+    /** Reading unlocks at this current level (the teacher view's "current level"). */
+    minLevel: 2,
+    /** A studied word counts as known while its recognition recall is at least this. */
+    knownMinRecall: 0.8,
+    /** Words a learner may add to study from reading that are not introduced yet. */
+    maxStudyRequests: 20,
+  },
+
   /** Words per level band, mirrored from the content model (lib/content/constants.ts). */
   levelBandSize: 500,
 } as const;

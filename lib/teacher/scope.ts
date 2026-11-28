@@ -2,6 +2,7 @@ import { and, asc, eq, inArray, lte, max, ne, sql } from "drizzle-orm";
 import { formatSeatCode, generateSeatCode } from "@/lib/auth/identifiers";
 import { getDb } from "@/lib/db/client";
 import { adminActionLog, classroom, learnerProfile, seat, user } from "@/lib/db/schema";
+import { levelFromAbility } from "@/lib/engine/ability";
 import { ENGINE_CONFIG } from "@/lib/engine/config";
 import { getTrainingContent } from "@/lib/train/content";
 import { percentOfGoal, seatStatus, suggestedGrade, type GradeFormula } from "./grades";
@@ -500,10 +501,4 @@ function median(xs: number[]): number | null {
   const s = [...xs].sort((a, b) => a - b);
   const mid = Math.floor(s.length / 2);
   return s.length % 2 ? s[mid]! : round1((s[mid - 1]! + s[mid]!) / 2);
-}
-
-/** A level from the ability score (log of a frequency rank), never below the starting level. */
-export function levelFromAbility(ability: number, startLevel: number): number {
-  const rank = Math.exp(ability);
-  return Math.max(startLevel, Math.floor(Math.max(0, rank - 1) / ENGINE_CONFIG.levelBandSize) + 1);
 }

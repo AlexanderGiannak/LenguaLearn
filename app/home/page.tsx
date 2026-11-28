@@ -84,6 +84,7 @@ const fullDay = (day: string) =>
 
 const NAV: [string, string, string][] = [
   ["/words", "My words", "Every word you've met and how well you know it"],
+  ["/read", "Reading", "Short texts built from words you already know"],
   ["/progress", "Progress", "Your vocabulary, minutes and accuracy over time"],
   ["/settings", "Settings", "Sound, theme, and your account"],
 ];
