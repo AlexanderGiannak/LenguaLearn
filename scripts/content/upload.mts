@@ -7,7 +7,7 @@
 //   npm run content:upload -- https://lengualearn.com --yes
 //
 // Needs ADMIN_API_TOKEN (from .env.local, or the environment) for the target site.
-import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, rmSync } from "node:fs";
 
 const args = process.argv.slice(2);
 const baseUrl = (args.find((a) => !a.startsWith("--")) ?? "http://localhost:3000").replace(
@@ -70,6 +70,9 @@ for (const { name, body } of uploads) {
     );
     process.exit(1);
   }
+  // A reading file is used once: after its import, the texts belong to the review tool,
+  // and sending it again would overwrite a reviewer's fix (content:reading writes new ones).
+  if (/^reading-/.test(name)) rmSync(new URL(name, dir));
   const { counts } = JSON.parse(text) as { counts: Record<string, number> };
   for (const [k, v] of Object.entries(counts)) totals[k] = (totals[k] ?? 0) + v;
   console.log(`${name}:`, counts);
