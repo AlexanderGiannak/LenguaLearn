@@ -8,10 +8,20 @@ import {
   HOOK_KINDS,
   IMPORT_STATUSES,
   PARTS_OF_SPEECH,
+  PASSAGE_KINDS,
   REGISTERS,
   RELATION_TYPES,
+  UNTAUGHT_KINDS,
   WORD_PART_KINDS,
 } from "./constants.ts";
+import {
+  PASSAGE_MAX_WORDS,
+  PASSAGE_SENTENCES,
+  QUESTION_OPTIONS,
+  SENTENCE_MAX_WORDS,
+  sentenceCount,
+  wordSpans,
+} from "./reading.ts";
 
 // The JSON the content scripts upload to POST /api/admin/import. Each lemma is a full
 // description of that word: its senses, and each sense's examples, hooks, relations and
@@ -274,6 +284,79 @@ const listSchema = z.strictObject({
     .refine((keys) => new Set(keys).size === keys.length, "must not repeat a sense"),
 });
 
+/**
+ * A reading text (step 8). `words` tags every word of `text` in order (see wordSpans):
+ * the sense it uses, by key, or why it has none. The import checks the senses exist.
+ */
+export const passageSchema = z
+  .strictObject({
+    key: z
+      .string()
+      .regex(/^[a-z0-9][a-z0-9-]{2,59}$/, "must be 3–60 lowercase letters, digits or -"),
+    kind: z.enum(PASSAGE_KINDS),
+    level: z.int().min(1),
+    text: text(700),
+    translation: text(900),
+    question: z
+      .strictObject({
+        prompt: text(200),
+        options: z
+          .array(text(120))
+          .length(QUESTION_OPTIONS)
+          .refine((o) => new Set(o).size === o.length, "options must differ"),
+        answer: z
+          .int()
+          .min(0)
+          .max(QUESTION_OPTIONS - 1),
+      })
+      .optional(),
+    words: z
+      .array(
+        z.union([
+          z.strictObject({ sense: contentKey }),
+          z.strictObject({ untaught: z.enum(UNTAUGHT_KINDS) }),
+        ]),
+      )
+      .max(PASSAGE_MAX_WORDS),
+    source: z.enum(CONTENT_SOURCES),
+    status: z.enum(IMPORT_STATUSES),
+    checkNotes: checkNotesSchema.optional(),
+  })
+  .superRefine((p, ctx) => {
+    const words = wordSpans(p.text).length;
+    const sentences = sentenceCount(p.text);
+    if (p.words.length !== words) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["words"],
+        message: `tags ${p.words.length} words but the text has ${words}`,
+      });
+    }
+    if (p.kind === "sentence") {
+      if (sentences !== 1)
+        ctx.addIssue({ code: "custom", path: ["text"], message: "must be one sentence" });
+      if (words > SENTENCE_MAX_WORDS)
+        ctx.addIssue({
+          code: "custom",
+          path: ["text"],
+          message: `must be ${SENTENCE_MAX_WORDS} words or fewer`,
+        });
+      if (p.question)
+        ctx.addIssue({ code: "custom", path: ["question"], message: "a sentence has no question" });
+    } else {
+      if (sentences < PASSAGE_SENTENCES.min || sentences > PASSAGE_SENTENCES.max) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["text"],
+          message: `must be ${PASSAGE_SENTENCES.min}–${PASSAGE_SENTENCES.max} sentences`,
+        });
+      }
+      if (!p.question)
+        ctx.addIssue({ code: "custom", path: ["question"], message: "a passage needs a question" });
+    }
+  });
+export type PassageInput = z.output<typeof passageSchema>;
+
 export const importPayloadSchema = z
   .strictObject({
     // Marks AI-written test fixtures. The import endpoint refuses these in production.
@@ -294,6 +377,7 @@ export const importPayloadSchema = z
       )
       .max(200)
       .default([]),
+    passages: z.array(passageSchema).max(200).default([]),
   })
   .superRefine((p, ctx) => {
     const flagDuplicates = (keys: { key: string; path: (string | number)[] }[]) => {
@@ -311,6 +395,7 @@ export const importPayloadSchema = z
       ),
     );
     flagDuplicates(p.lists.map((l, i) => ({ key: l.key, path: ["lists", i, "key"] })));
+    flagDuplicates(p.passages.map((x, i) => ({ key: x.key, path: ["passages", i, "key"] })));
   });
 
 export type ImportPayloadInput = z.input<typeof importPayloadSchema>;

@@ -16,6 +16,8 @@ import * as decisionRoute from "./senses/[id]/decision/route";
 import * as editRoute from "./senses/[id]/route";
 import * as publishRoute from "./publish/route";
 import * as pseudowordsRoute from "./pseudowords/route";
+import * as passageEditRoute from "./passages/[id]/route";
+import * as passageDecisionRoute from "./passages/[id]/decision/route";
 
 // The review routes' role and Origin checks, through real sign-in, and the admin API's
 // reviewer grant. The service itself is tested in lib/review/service.db.test.ts.
@@ -86,6 +88,8 @@ const routes = [
   ["reports", reportsRoute.POST, { action: "resolve" }],
   ["flags", flagsRoute.POST, { action: "resolve" }],
   ["pseudowords", pseudowordsRoute.POST, { ids: [1], action: "approve" }],
+  ["passage-edit", passageEditRoute.POST, {}],
+  ["passage-decision", passageDecisionRoute.POST, { action: "approve" }],
   ["publish", publishRoute.POST, {}],
 ] as const;
 

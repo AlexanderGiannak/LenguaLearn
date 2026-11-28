@@ -22,8 +22,10 @@ import {
   HOOK_KINDS,
   LEVEL_BAND_SIZE,
   PARTS_OF_SPEECH,
+  PASSAGE_KINDS,
   REGISTERS,
   RELATION_TYPES,
+  UNTAUGHT_KINDS,
   WORD_PART_KINDS,
 } from "@/lib/content/constants";
 import type { CheckNotes } from "@/lib/content/import-schema";
@@ -43,6 +45,8 @@ export const contentSource = pgEnum("content_source", CONTENT_SOURCES);
 export const hookKind = pgEnum("hook_kind", HOOK_KINDS);
 export const wordPartKind = pgEnum("word_part_kind", WORD_PART_KINDS);
 export const relationType = pgEnum("relation_type", RELATION_TYPES);
+export const passageKind = pgEnum("passage_kind", PASSAGE_KINDS);
+export const untaughtKind = pgEnum("untaught_kind", UNTAUGHT_KINDS);
 
 // Every content row has a status and a version. An import that changes a row bumps the
 // version and saves the old row in content_revision.
@@ -311,3 +315,65 @@ export const pseudoword = pgTable("pseudoword", {
   text: text("text").notNull().unique(),
   ...contentColumns(),
 });
+
+/**
+ * Reading practice (spec: Content pipeline, step 8): one sentence, or a passage of 3–5
+ * sentences with one comprehension question (in English, four options). Written ahead of
+ * time for a level and shared by everyone; never written for one learner.
+ */
+export const passage = pgTable(
+  "passage",
+  {
+    id: integer("id").primaryKey().generatedAlwaysAsIdentity(),
+    key: text("key").notNull().unique(),
+    kind: passageKind("kind").notNull(),
+    level: integer("level").notNull(),
+    text: text("text").notNull(),
+    translation: text("translation").notNull(),
+    question: text("question"),
+    options: text("options").array(),
+    answer: integer("answer"),
+    source: contentSource("source").notNull(),
+    /** What the pipeline's checks found, for the review queue. Not content (as on sense). */
+    checkNotes: jsonb("check_notes").$type<CheckNotes>(),
+    ...contentColumns(),
+  },
+  (t) => [
+    index("passage_level_idx").on(t.level),
+    check("passage_level_positive", sql`${t.level} >= 1`),
+    check(
+      "passage_question",
+      sql`(${t.kind} = 'passage') = (${t.question} IS NOT NULL AND ${t.options} IS NOT NULL AND ${t.answer} IS NOT NULL)`,
+    ),
+    check(
+      "passage_options",
+      sql`${t.options} IS NULL OR (cardinality(${t.options}) = 4 AND ${t.answer} BETWEEN 0 AND 3)`,
+    ),
+  ],
+);
+
+/**
+ * Every word of a passage, in order, with the sense it uses, or why it has none (a function
+ * word, a name or a number, which count as known). This is what lets the app work out the
+ * share of a text's words a learner already knows. Replaced as a whole when the passage
+ * changes, like a word list's items.
+ */
+export const passageWord = pgTable(
+  "passage_word",
+  {
+    passageId: integer("passage_id")
+      .notNull()
+      .references(() => passage.id),
+    position: integer("position").notNull(),
+    startOffset: integer("start_offset").notNull(),
+    endOffset: integer("end_offset").notNull(),
+    senseId: integer("sense_id").references(() => sense.id),
+    untaught: untaughtKind("untaught"),
+  },
+  (t) => [
+    primaryKey({ columns: [t.passageId, t.position] }),
+    index("passage_word_sense_idx").on(t.senseId),
+    check("passage_word_tag", sql`(${t.senseId} IS NULL) <> (${t.untaught} IS NULL)`),
+    check("passage_word_offsets", sql`${t.startOffset} >= 0 AND ${t.endOffset} > ${t.startOffset}`),
+  ],
+);

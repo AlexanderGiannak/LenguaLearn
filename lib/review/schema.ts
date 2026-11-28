@@ -82,3 +82,17 @@ export const flagAudioSchema = z.strictObject({
 export const rejectImageSchema = z.strictObject({
   reason: str(300).pipe(z.string().min(3)),
 });
+
+/** A reviewer's fix to a reading passage: its translation and, for a passage, its question. */
+export const passageEditSchema = z.strictObject({
+  loadedAt: z.iso.datetime({ offset: true }),
+  translation: str(900),
+  question: z
+    .strictObject({
+      prompt: str(200),
+      options: z.array(str(120)).length(4),
+      answer: z.int().min(0).max(3),
+    })
+    .optional(),
+});
+export type PassageEdit = z.output<typeof passageEditSchema>;

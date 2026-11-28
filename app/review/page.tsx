@@ -74,6 +74,9 @@ async function Queue({ searchParams }: Pick<PageProps<"/review">, "searchParams"
             {t.label} ({counts[t.status]})
           </Link>
         ))}
+        <Link href="/review/reading" className="btn btn-secondary">
+          Reading
+        </Link>
         <Link href="/review/pseudowords" className="btn btn-secondary">
           Pseudowords
         </Link>

@@ -9,6 +9,8 @@ import {
   image,
   lemma,
   misuse,
+  passage,
+  passageWord,
   pseudoword,
   relation,
   sense,
@@ -18,7 +20,8 @@ import {
 } from "@/lib/db/schema";
 import type { ContentStatus, ImportStatus } from "./constants";
 import { spokenHeadword } from "./display";
-import type { ImportPayload, LemmaInput, SenseInput } from "./import-schema";
+import type { ImportPayload, LemmaInput, PassageInput, SenseInput } from "./import-schema";
+import { MAX_NEW_SENSES, wordSpans } from "./reading";
 
 // Loads a validated import payload in one transaction.
 //
@@ -34,6 +37,8 @@ import type { ImportPayload, LemmaInput, SenseInput } from "./import-schema";
 // - Children missing from the import (an example that was dropped) are retired, never
 //   deleted. Senses missing from a lemma are left alone; retire those explicitly.
 // - Audio missing from the import is kept while it still says the current text.
+// - A passage's word tags are part of its content: a changed tag is a changed passage.
+//   A rejected (retired) passage re-uploaded unchanged stays retired.
 
 export const CONTENT_TABLES = {
   lemma,
@@ -47,6 +52,7 @@ export const CONTENT_TABLES = {
   audio,
   word_list: wordList,
   pseudoword,
+  passage,
 } as const;
 export type ContentTableName = keyof typeof CONTENT_TABLES;
 export const CONTENT_TABLE_NAMES = Object.keys(CONTENT_TABLES) as [
@@ -451,6 +457,90 @@ class Importer {
     }
     return [];
   }
+
+  async importPassage(p: PassageInput): Promise<string[]> {
+    const keys = [...new Set(p.words.flatMap((w) => ("sense" in w ? [w.sense] : [])))];
+    const found = keys.length
+      ? await this.tx
+          .select({ id: sense.id, key: sense.key, level: sense.level, status: sense.status })
+          .from(sense)
+          .where(inArray(sense.key, keys))
+      : [];
+    const byKey = new Map(found.map((r) => [r.key, r]));
+    const missing = keys.filter((k) => byKey.get(k)?.status === undefined);
+    const retired = keys.filter((k) => byKey.get(k)?.status === "retired");
+    const above = keys.filter((k) => (byKey.get(k)?.level ?? 0) > p.level);
+    const problems: string[] = [];
+    if (missing.length)
+      problems.push(`passage "${p.key}" names unknown senses: ${missing.join(", ")}`);
+    if (retired.length)
+      problems.push(`passage "${p.key}" uses retired senses: ${retired.join(", ")}`);
+    if (above.length > MAX_NEW_SENSES) {
+      problems.push(
+        `passage "${p.key}" uses ${above.length} senses above level ${p.level} (at most ${MAX_NEW_SENSES}): ${above.join(", ")}`,
+      );
+    }
+    if (problems.length) return problems;
+
+    const spans = wordSpans(p.text);
+    const words = p.words.map((w, position) => ({
+      position,
+      startOffset: spans[position]!.start,
+      endOffset: spans[position]!.end,
+      senseId: "sense" in w ? byKey.get(w.sense)!.id : null,
+      untaught: "untaught" in w ? w.untaught : null,
+    }));
+
+    const [existing] = await this.tx
+      .select({ id: passage.id })
+      .from(passage)
+      .where(eq(passage.key, p.key));
+    const oldWords = existing
+      ? await this.tx
+          .select({
+            position: passageWord.position,
+            startOffset: passageWord.startOffset,
+            endOffset: passageWord.endOffset,
+            senseId: passageWord.senseId,
+            untaught: passageWord.untaught,
+          })
+          .from(passageWord)
+          .where(eq(passageWord.passageId, existing.id))
+          .orderBy(passageWord.position)
+      : [];
+    const wordsChanged = !sameValue(oldWords, words);
+
+    const passageId = await this.upsert(
+      "passage",
+      eq(passage.key, p.key),
+      {
+        key: p.key,
+        kind: p.kind,
+        level: p.level,
+        text: p.text,
+        translation: p.translation,
+        question: p.question?.prompt ?? null,
+        options: p.question?.options ?? null,
+        answer: p.question?.answer ?? null,
+        source: p.source,
+      },
+      p.status,
+      {
+        key: p.key,
+        extraChanged: wordsChanged,
+        extraSnapshot: { words: oldWords },
+        meta: { checkNotes: p.checkNotes ?? null },
+        keepRetired: true,
+      },
+    );
+    if (wordsChanged) {
+      await this.tx.delete(passageWord).where(eq(passageWord.passageId, passageId));
+      if (words.length) {
+        await this.tx.insert(passageWord).values(words.map((w) => ({ ...w, passageId })));
+      }
+    }
+    return [];
+  }
 }
 
 export async function importContent(db: Db, payload: ImportPayload): Promise<ImportReport> {
@@ -469,6 +559,8 @@ export async function importContent(db: Db, payload: ImportPayload): Promise<Imp
 
     const problems: string[] = [];
     for (const list of payload.lists) problems.push(...(await importer.importList(list)));
+    // After the lemmas, so a passage may use a sense uploaded in the same file.
+    for (const p of payload.passages) problems.push(...(await importer.importPassage(p)));
     // Throwing rolls back the whole transaction, so a rejected import writes nothing.
     if (problems.length > 0) throw new ImportError(problems);
 
@@ -518,5 +610,13 @@ export async function saveAudio(
 ): Promise<ImportRow[]> {
   const importer = new Importer(tx);
   await importer.attachAudio(owner, a);
+  return importer.rows;
+}
+
+/** Saves a reviewer's edit of one passage under the import's rules (see saveSense). */
+export async function savePassage(tx: Tx, p: PassageInput): Promise<ImportRow[]> {
+  const importer = new Importer(tx);
+  const problems = await importer.importPassage(p);
+  if (problems.length > 0) throw new ImportError(problems);
   return importer.rows;
 }
