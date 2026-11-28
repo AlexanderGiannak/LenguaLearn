@@ -32,6 +32,7 @@ import { evaluateFlags, minReadingMs, type RecentAnswer } from "@/lib/integrity/
 import { checkTiming, signQuestionToken, verifyQuestionToken } from "@/lib/integrity/server";
 import { getTrainingContent, type TrainingContent } from "./content";
 import { snapshotVocabulary } from "./learner";
+import { requestedWords } from "./reading";
 import { getProfile, loadProgress, saveProgress, type Progress, type Tx } from "./store";
 import type {
   AnswerResponse,
@@ -179,11 +180,12 @@ async function nextScreen(ctx: Ctx, activeMs: number, plannedMs: number): Promis
   const memories = new Map([...progress].map(([id, p]) => [id, p.memory]));
   const profile = await getProfile(ctx.tx, ctx.userId);
   const firstRank = (profile.startLevel - 1) * ENGINE_CONFIG.levelBandSize + 1;
-  // A class focus list's words come first, at any level (spec: Class settings); then the
-  // bank in frequency order from the student's starting level.
+  // A class focus list's words come first, at any level (spec: Class settings); then words
+  // the learner added from reading (step 8); then the bank in frequency order from the
+  // student's starting level.
   const newWords: number[] = [];
-  for (const id of ctx.data.focus ?? []) {
-    // A focus word retired since the session started is skipped.
+  for (const id of [...(ctx.data.focus ?? []), ...(await requestedWords(ctx.tx, ctx.userId))]) {
+    // A word retired or paused since it was chosen is skipped.
     if (!ctx.content.byId.has(id) || ctx.content.paused.has(id)) continue;
     if (!memories.has(id) && !newWords.includes(id)) newWords.push(id);
     if (newWords.length === 10) break;

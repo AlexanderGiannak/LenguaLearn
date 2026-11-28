@@ -8,6 +8,8 @@ import { hashAdminToken } from "@/lib/admin/auth";
 import { getDb, getSql } from "@/lib/db/client";
 import { adminActionLog, user } from "@/lib/db/schema";
 import * as trainReportRoute from "@/app/api/train/report/route";
+import * as readRoute from "@/app/api/read/[id]/route";
+import * as readStudyRoute from "@/app/api/read/[id]/study/route";
 import * as audioFlagRoute from "./senses/[id]/audio-flag/route";
 import * as imageRejectRoute from "./senses/[id]/image-reject/route";
 import * as flagsRoute from "./senses/[id]/flags/route";
@@ -162,6 +164,30 @@ describe("review routes", () => {
     expect(
       (await call(trainReportRoute.POST, { body: tooLong, cookie: learner.cookie })).status,
     ).toBe(400);
+  });
+
+  it("let learners mark reading and add words only when signed in and from this site", async () => {
+    const id = "2147483000";
+    expect((await call(readRoute.POST, { body: {}, id })).status).toBe(401);
+    expect((await call(readStudyRoute.POST, { body: { senseId: 1 }, id })).status).toBe(401);
+    const learner = await call(signUpRoute.POST, {
+      body: {
+        role: "learner",
+        username: `l${randomUUID().slice(0, 8)}`,
+        password: "learner-password",
+        ageConfirmed: true,
+      },
+    });
+    const cookie = learner.cookie;
+    expect(
+      (await call(readRoute.POST, { body: {}, id, cookie, origin: "https://evil.example" })).status,
+    ).toBe(403);
+    // No such text; and the comprehension answer is never accepted.
+    expect((await call(readRoute.POST, { body: {}, id, cookie })).status).toBe(404);
+    expect((await call(readRoute.POST, { body: { correct: true }, id, cookie })).status).toBe(400);
+    expect((await call(readStudyRoute.POST, { body: { senseId: 1 }, id, cookie })).status).toBe(
+      404,
+    );
   });
 
   it("stop working the moment the grant is taken back", async () => {

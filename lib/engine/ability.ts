@@ -44,6 +44,15 @@ export function updateAbility(
   };
 }
 
+/**
+ * The learner's current level, as the teacher view shows it: from the ability score (log
+ * of a frequency rank), never below the starting level.
+ */
+export function levelFromAbility(ability: number, startLevel: number): number {
+  const rank = Math.exp(ability);
+  return Math.max(startLevel, Math.floor(Math.max(0, rank - 1) / ENGINE_CONFIG.levelBandSize) + 1);
+}
+
 /** Starting ability for a placement level: the middle of that level's frequency band. */
 export function abilityForLevel(level: number): number {
   return Math.log((level - 0.5) * ENGINE_CONFIG.levelBandSize);
