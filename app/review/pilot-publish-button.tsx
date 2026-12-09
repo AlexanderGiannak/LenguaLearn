@@ -12,7 +12,8 @@ type Result = {
 
 /**
  * Admin only: the pilot rule (owner, 2026-12-08). Publishes everything that passed the
- * automatic checks and the AI review, after the spot check.
+ * automatic checks and the AI review, after the spot check. Never disabled for lack of
+ * waiting senses: recordings, pictures and reading texts arrive after their senses are live.
  */
 export function PilotPublishButton({ passed }: { passed: number }) {
   const router = useRouter();
@@ -23,7 +24,7 @@ export function PilotPublishButton({ passed }: { passed: number }) {
   async function publish() {
     if (
       !confirm(
-        `Publish the ${passed} senses that passed the AI checks, with their recordings and pictures, and reading texts that passed theirs, to students without a person reviewing each one?`,
+        `Publish the ${passed} senses that passed the AI checks, and any new recordings, pictures and reading texts that passed theirs, to students without a person reviewing each one?`,
       )
     )
       return;
@@ -49,7 +50,7 @@ export function PilotPublishButton({ passed }: { passed: number }) {
         first. Then this publishes everything that passed the checks; anything flagged waits for a
         person.
       </p>
-      <Button onClick={publish} disabled={busy || passed === 0} className="self-start">
+      <Button onClick={publish} disabled={busy} className="self-start">
         Publish what passed the checks
       </Button>
       {done && <p role="status">{done}</p>}
