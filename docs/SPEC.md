@@ -24,7 +24,7 @@ Teachers see minutes trained against the weekly goal, accuracy, words learned, a
 - **Free for everyone.** No ads and no selling data. Hosting costs stay near zero at small scale.
 - **Student privacy by design.** Classroom students never give the app their name, email, or any other personal information (see Accounts and privacy). This is also the main way to get past district IT approval.
 - **Original content only.** Never scrape, copy, or paraphrase Membean's content, word pages, images, or branding. Membean is a reference for features and feel, nothing more.
-- **Accuracy of Spanish content matters more than volume.** A wrong definition teaches a student something false. Every word needs a review path before it goes live (see Content pipeline).
+- **Accuracy of Spanish content matters more than volume.** A wrong definition teaches a student something false. Every word needs a review path before it goes live (see Content pipeline). For the pilot, the admin may publish what passed the automatic checks and the independent AI review without a person reviewing each sense, after a spot check; human review follows during and after the pilot (owner, 2026-12-08).
 
 ## Decisions
 
@@ -472,6 +472,8 @@ A sense that passes everything moves to ai_checked. Anything else goes to the re
 ### 4. Human review
 
 An admin review tool inside the app, built for speed. I should be able to approve a clean word in under a minute.
+
+Pilot rule (owner, 2026-12-08): before and during the pilot, the admin spot-checks 30 random senses that passed step 3, then publishes everything that passed in one action. Senses that failed a check, and anything reported or flagged, still go through a person. Human review of the published words happens with the pilot teacher through this same tool.
 
 - A queue filtered by status and failure type.
 - Each sense shown exactly as a student would see its word page and questions.

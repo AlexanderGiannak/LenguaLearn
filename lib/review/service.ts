@@ -48,7 +48,7 @@ const OPEN = ["draft", "ai_checked", "approved"] as const satisfies ContentStatu
  * new recording after a reviewer flagged one, a changed headword. Students keep seeing the
  * live rows meanwhile (see waitingRows).
  */
-const liveWithWaiting = sql`${sense.status} = 'live' and (
+export const liveWithWaiting = sql`${sense.status} = 'live' and (
   exists (select 1 from ${example} x where x.sense_id = ${sense.id} and x.status in ('draft', 'ai_checked'))
   or exists (select 1 from ${hook} x where x.sense_id = ${sense.id} and x.status in ('draft', 'ai_checked'))
   or exists (select 1 from ${relation} x where x.sense_id = ${sense.id} and x.status in ('draft', 'ai_checked'))
@@ -445,6 +445,9 @@ export async function editSense(db: Db, reviewer: Reviewer, senseId: number, edi
   });
 }
 
+/** A row waiting for approval, with the status it has now. */
+export type WaitingRow = StatusChange & { from: ContentStatus };
+
 /**
  * The rows of a sense that wait for approval (draft or ai_checked): the sense itself and
  * the rows shown with it. An edit to one example of a live sense leaves only that example
@@ -453,18 +456,18 @@ export async function editSense(db: Db, reviewer: Reviewer, senseId: number, edi
 export async function waitingRows(
   db: Pick<Db, "select"> | Tx,
   s: { id: number; lemmaId: number; status: ContentStatus },
-): Promise<StatusChange[]> {
+): Promise<WaitingRow[]> {
   const waiting = ["draft", "ai_checked"] as const;
-  const changes: StatusChange[] = [];
+  const changes: WaitingRow[] = [];
   if ((waiting as readonly ContentStatus[]).includes(s.status))
-    changes.push({ table: "sense", id: s.id, to: "approved" });
+    changes.push({ table: "sense", id: s.id, to: "approved", from: s.status });
   const add = async (name: ContentTableName, where: ReturnType<typeof eq>) => {
     const table = CONTENT_TABLES[name] as typeof lemma;
     const rows = await db
-      .select({ id: table.id })
+      .select({ id: table.id, status: table.status })
       .from(table)
       .where(and(where, inArray(table.status, waiting)));
-    for (const r of rows) changes.push({ table: name, id: r.id, to: "approved" });
+    for (const r of rows) changes.push({ table: name, id: r.id, to: "approved", from: r.status });
   };
   await add("lemma", eq(lemma.id, s.lemmaId));
   await add("word_part", eq(wordPart.lemmaId, s.lemmaId));

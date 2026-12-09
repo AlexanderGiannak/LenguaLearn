@@ -5,6 +5,7 @@ import { link, muted } from "@/app/_components/styles";
 import { getDb } from "@/lib/db/client";
 import { reviewerPage } from "@/lib/review/page-gate";
 import { checkCounts, queueCounts, reviewQueue } from "@/lib/review/service";
+import { PilotPublishButton } from "./pilot-publish-button";
 import { PublishButton } from "./publish-button";
 
 // The review queue (spec: Content pipeline, step 4). Content only: no student data here.
@@ -103,6 +104,7 @@ async function Queue({ searchParams }: Pick<PageProps<"/review">, "searchParams"
           ))}
         </nav>
       )}
+      {reviewer.isAdmin && <PilotPublishButton passed={counts.ai_checked} />}
       {reviewer.isAdmin && <PublishButton approved={counts.approved} />}
       {rows.length === 0 ? (
         <p className={muted}>Nothing here.</p>
