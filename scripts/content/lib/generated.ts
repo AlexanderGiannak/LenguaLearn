@@ -127,6 +127,8 @@ export type GeneratedFile = {
   /** Hash of the prompt files; absent on the first 20-word sample. */
   promptVersion?: string;
   batch: boolean;
+  /** "chat" when written through a packet (content:packets, content:accept); else the API. */
+  source?: "api" | "chat";
   generatedAt: string;
   usage: Usage;
   costUsd: number;

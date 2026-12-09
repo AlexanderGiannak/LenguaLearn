@@ -13,15 +13,10 @@
 // it has, and says how to resume. Only content goes to the API, never student data.
 import Anthropic from "@anthropic-ai/sdk";
 import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
-import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { parseCandidates, type CandidateRow } from "./lib/candidates.ts";
-import {
-  generatedWordSchema,
-  shapeProblems,
-  VOCABULARY_LIMITED_LEVELS,
-  type GeneratedFile,
-} from "./lib/generated.ts";
+import { generatedWordSchema, shapeProblems, type GeneratedFile } from "./lib/generated.ts";
+import { candidateMessage, isCurrent, promptVersionOf, systemFor } from "./lib/word-prompt.ts";
 import {
   costUsd,
   estimateRunUsd,
@@ -66,11 +61,7 @@ const candidates = parseCandidates(readFileSync(new URL("candidates.csv", root),
 const byLemma = new Map(candidates.map((c) => [c.lemma, c]));
 const prompt = readFileSync(new URL("prompts/generate-word.md", root), "utf8");
 const vocabularyRule = readFileSync(new URL("prompts/vocabulary-rule.md", root), "utf8");
-/** Which prompt wrote a word, so words written by an older prompt can be found and redone. */
-const promptVersion = createHash("sha256")
-  .update(prompt + vocabularyRule)
-  .digest("hex")
-  .slice(0, 12);
+const promptVersion = promptVersionOf(prompt, vocabularyRule);
 
 function selected(): CandidateRow[] {
   if (!rangeArg) return [];
@@ -80,38 +71,22 @@ function selected(): CandidateRow[] {
   return candidates.filter((c) => c.rank >= from && c.rank <= to);
 }
 
-/** The cached system prompt for a level: the rules, plus the vocabulary list if limited. */
-function systemFor(level: number): string {
-  const rule =
-    level <= VOCABULARY_LIMITED_LEVELS
-      ? vocabularyRule.replace("{{level}}", String(level)).replace(
-          "{{vocabulary}}",
-          candidates
-            .filter((c) => c.level <= level)
-            .map((c) => c.lemma)
-            .join(", "),
-        )
-      : `This word is at level ${level}. Use everyday words a learner at this level already knows; avoid rare words.`;
-  return prompt.replace("{{vocabulary_rule}}", rule.trim());
-}
-
 function params(c: CandidateRow): Anthropic.MessageCreateParamsNonStreaming {
   const format = zodOutputFormat(generatedWordSchema);
   return {
     model: MODEL,
     max_tokens: MAX_TOKENS,
-    system: [{ type: "text", text: systemFor(c.level), cache_control: { type: "ephemeral" } }],
+    system: [
+      {
+        type: "text",
+        text: systemFor(c.level, prompt, vocabularyRule, candidates),
+        cache_control: { type: "ephemeral" },
+      },
+    ],
     messages: [
       {
         role: "user",
-        content: JSON.stringify({
-          candidate: c.lemma,
-          partsOfSpeech: c.pos,
-          frequencyRank: c.rank,
-          level: c.level,
-          themes: c.themes,
-          notes: c.notes || null,
-        }),
+        content: JSON.stringify(candidateMessage(c)),
       },
     ],
     output_config: { effort, format: { type: format.type, schema: format.schema } },
@@ -122,22 +97,6 @@ function params(c: CandidateRow): Anthropic.MessageCreateParamsNonStreaming {
 
 const fileName = (lemma: string) => `${encodeURIComponent(lemma)}.json`;
 const generatedPath = (lemma: string) => new URL(fileName(lemma), dirs.generated);
-
-/**
- * Whether a saved word is up to date: written by the current prompts from the candidate as
- * it now stands in candidates.csv. Anything else is generated again (after the estimate
- * and --yes, like any run).
- */
-function isCurrent(file: GeneratedFile | undefined, c: CandidateRow): boolean {
-  if (!file || file.promptVersion !== promptVersion) return false;
-  const was = file.candidate;
-  return (
-    was.level === c.level &&
-    was.notes === c.notes &&
-    was.pos.join("|") === c.pos.join("|") &&
-    was.themes.join("|") === c.themes.join("|")
-  );
-}
 
 function done(): Map<string, GeneratedFile> {
   const files = new Map<string, GeneratedFile>();
@@ -256,7 +215,7 @@ async function main(): Promise<void> {
   const finished = done();
   const inFlight = new Set(state.batches.filter((b) => !b.collected).flatMap((b) => b.lemmas));
   const todo = selected().filter(
-    (c) => !isCurrent(finished.get(c.lemma), c) && !inFlight.has(c.lemma),
+    (c) => !isCurrent(finished.get(c.lemma), c, promptVersion) && !inFlight.has(c.lemma),
   );
   if (!rangeArg) return;
   if (todo.length === 0) {
