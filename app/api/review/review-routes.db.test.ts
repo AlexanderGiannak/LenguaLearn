@@ -17,6 +17,7 @@ import * as reportsRoute from "./senses/[id]/reports/route";
 import * as decisionRoute from "./senses/[id]/decision/route";
 import * as editRoute from "./senses/[id]/route";
 import * as publishRoute from "./publish/route";
+import * as publishCheckedRoute from "./publish-checked/route";
 import * as pseudowordsRoute from "./pseudowords/route";
 import * as passageEditRoute from "./passages/[id]/route";
 import * as passageDecisionRoute from "./passages/[id]/decision/route";
@@ -93,6 +94,7 @@ const routes = [
   ["passage-edit", passageEditRoute.POST, {}],
   ["passage-decision", passageDecisionRoute.POST, { action: "approve" }],
   ["publish", publishRoute.POST, {}],
+  ["publish-checked", publishCheckedRoute.POST, {}],
 ] as const;
 
 describe("review routes", () => {
@@ -130,6 +132,7 @@ describe("review routes", () => {
     });
     expect(decided.status).toBe(404);
     expect((await call(publishRoute.POST, { cookie })).status).toBe(403);
+    expect((await call(publishCheckedRoute.POST, { cookie })).status).toBe(403);
     const crossOrigin = await call(decisionRoute.POST, {
       body: { action: "approve" },
       cookie,

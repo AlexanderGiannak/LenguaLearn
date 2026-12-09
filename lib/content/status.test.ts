@@ -56,4 +56,16 @@ describe("human review", () => {
     for (const from of CONTENT_STATUSES)
       if (from !== "approved") expect(canTransition(from, "live", "human-review")).toBe(false);
   });
+
+  it("lets the pilot rule approve drafts only for media, lemmas and word parts", () => {
+    for (const table of ["audio", "image", "lemma", "word_part"] as const) {
+      expect(canTransition("draft", "approved", "pilot-rule", table)).toBe(true);
+    }
+    for (const table of ["sense", "example", "hook", "relation", "misuse", "passage"] as const) {
+      expect(canTransition("draft", "approved", "pilot-rule", table)).toBe(false);
+    }
+    expect(canTransition("draft", "approved", "pilot-rule")).toBe(false);
+    expect(canTransition("draft", "live", "pilot-rule", "audio")).toBe(false);
+    expect(canTransition("ai_checked", "approved", "pilot-rule", "sense")).toBe(true);
+  });
 });

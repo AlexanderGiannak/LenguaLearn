@@ -52,7 +52,7 @@ export async function applyStatusChanges(
         const from = statusById.get(c.id);
         if (from === undefined) {
           problems.push(`${name} ${c.id}: not found`);
-        } else if (!canTransition(from, c.to, actor)) {
+        } else if (!canTransition(from, c.to, actor, name)) {
           problems.push(`${name} ${c.id}: ${from} -> ${c.to} is not allowed`);
         } else {
           applied.push({ table: name, id: c.id, from, to: c.to });
