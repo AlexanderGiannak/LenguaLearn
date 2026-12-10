@@ -6,6 +6,8 @@
 //   npm run content:packets -- --ranks 1-500               # packets of 5 words
 //   npm run content:packets -- --ranks 1-500 --size 10     # bigger packets for Claude Code
 //   npm run content:packets -- --ranks 1-500 --redo-failed # also rewrite words the checks failed
+//   npm run content:packets -- --ranks 1-500 --redo-only   # only those, as redo-NNN.md, leaving
+//                                                          # packet-NNN.md alone for agents still on them
 //
 // Run it again at any time (after a stop, or after accepting answers): it rebuilds the
 // packets from what is still missing, so work resumes where it stopped. Words with an
@@ -31,10 +33,14 @@ const value = (name: string) => {
   return i >= 0 ? args[i + 1] : undefined;
 };
 const size = Number(value("--size") ?? 5);
-const redoFailed = args.includes("--redo-failed");
+const redoOnly = args.includes("--redo-only");
+const redoFailed = redoOnly || args.includes("--redo-failed");
+const prefix = redoOnly ? "redo" : "packet";
 const m = /^(\d+)-(\d+)$/.exec(value("--ranks") ?? "");
 if (!m || !(size >= 1)) {
-  console.error("Usage: npm run content:packets -- --ranks 1-500 [--size 5] [--redo-failed]");
+  console.error(
+    "Usage: npm run content:packets -- --ranks 1-500 [--size 5] [--redo-failed | --redo-only]",
+  );
   process.exit(1);
 }
 const [from, to] = [Number(m[1]), Number(m[2])];
@@ -65,7 +71,7 @@ for (const c of candidates.filter((c) => c.rank >= from && c.rank <= to)) {
   const genPath = new URL(fileName(c.lemma), dirs.generated);
   const file = existsSync(genPath) ? readJson<GeneratedFile>(genPath) : undefined;
   if (!isCurrent(file, c, promptVersion)) {
-    todo.push(c);
+    if (!redoOnly) todo.push(c);
     continue;
   }
   if (!redoFailed || file!.output.skipReason) continue;
@@ -82,13 +88,13 @@ for (const c of candidates.filter((c) => c.rank >= from && c.rank <= to)) {
 }
 
 for (const name of readdirSync(dirs.packets)) {
-  if (/^packet-\d+\.md$/.test(name)) rmSync(new URL(name, dirs.packets));
+  if (new RegExp(`^${prefix}-\\d+\\.md$`).test(name)) rmSync(new URL(name, dirs.packets));
 }
 const packets = groupIntoPackets(todo, size);
 packets.forEach((words, i) => {
   const name = String(i + 1).padStart(3, "0");
   writeFileSync(
-    new URL(`packet-${name}.md`, dirs.packets),
+    new URL(`${prefix}-${name}.md`, dirs.packets),
     packetMarkdown({
       name,
       words,
@@ -101,7 +107,7 @@ packets.forEach((words, i) => {
 
 console.log(
   `${todo.length} words to write (${problems.size} of them redone after failed checks), ` +
-    `in ${packets.length} packets in content/packets/.` +
+    `in ${packets.length} packets (${prefix}-NNN.md) in content/packets/.` +
     (waiting.size ? `\n${waiting.size} words have answers waiting: run content:accept.` : "") +
     (packets.length
       ? "\nRun each packet in Claude (paste it into a chat, or give it to Claude Code), put the" +
