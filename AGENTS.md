@@ -102,7 +102,8 @@ npm run seed:fixtures          # load the 40 fixture words and publish them
 | `npm run content:reading -- --level N [<url> --yes --budget 5 --sentences 30 --passages 15]` | Step 8: reading practice for one level. Asks the app (`/api/admin/reading`) which senses are live and what the level has, then Claude writes the missing sentences and 3–5 sentence passages from the level's live words (at most two from the next level), every word tagged with its sense; code checks the tags (untaught words against Wiktionary) and lengths, OpenAI reviews each text, and `content/import/reading-N-*.json` is written for `content:upload`. Prints the estimate without `--yes`. Resumes after any stop; texts a reviewer rejected are not repeated |
 | `npm run content:pseudowords [-- --yes]` | Placement pseudowords: Claude proposes made-up words, code drops real words and near-misses of the 5,000 most frequent forms; writes `content/pseudowords.json` (about $0.15) |
 
-The uptime monitor (`.github/workflows/uptime.yml`) checks both sites and the media domain every 10 minutes.
+The uptime monitor (`.github/workflows/uptime.yml`) checks both sites and the media domain every 10 minutes,
+and that the newest production backup is under 26 hours old.
 CI (`.github/workflows/ci.yml`) runs lint, format check, typecheck and unit tests, then, against a
 throwaway Postgres, the database tests, a build, and Playwright (which seeds the fixtures first), on every push.
 

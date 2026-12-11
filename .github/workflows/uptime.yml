@@ -3,6 +3,8 @@
 # failure fails the run, and GitHub emails the repository owner about failed scheduled
 # runs. Free: public repositories have unlimited Actions minutes. GitHub may run it a few
 # minutes late, and pauses schedules in a repository with no activity for 60 days.
+# It also checks that the newest production backup is under 26 hours old (the backup runs
+# daily at 07:00 UTC), with a key that can only list the backup bucket's production/ folder.
 name: Uptime
 
 on:
@@ -33,3 +35,23 @@ jobs:
             fi
           done
           exit $failed
+
+      - name: Check the latest backup
+        if: always()
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.BACKUP_MONITOR_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.BACKUP_MONITOR_SECRET_ACCESS_KEY }}
+          AWS_DEFAULT_REGION: us-east-2
+        run: |
+          latest=$(aws s3api list-objects-v2 --bucket lengualearn-backups-680673770014-us-east-2-an \
+            --prefix production/ --query 'sort_by(Contents, &LastModified)[-1].LastModified' --output text)
+          if [ -z "$latest" ] || [ "$latest" = "None" ]; then
+            echo "::error::No production backup found"
+            exit 1
+          fi
+          age_hours=$(( ( $(date +%s) - $(date -d "$latest" +%s) ) / 3600 ))
+          if [ "$age_hours" -ge 26 ]; then
+            echo "::error::The newest production backup is from $latest (${age_hours} h ago)"
+            exit 1
+          fi
+          echo "ok    newest production backup $latest (${age_hours} h ago)"
