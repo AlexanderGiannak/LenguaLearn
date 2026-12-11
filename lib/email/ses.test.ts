@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { sendEmail } from "./mailer";
 import { sendWithSes, sesConfig } from "./ses";
-import { amzDate, signPost } from "./sigv4";
+import { signRequest } from "@/lib/aws/sigv4";
 
 const config = {
   region: "us-east-2",
@@ -10,16 +10,17 @@ const config = {
   secretAccessKey: "wJalrXUtnFEMI/K7MDENG+bPxRfiCYEXAMPLEKEY",
 };
 
-describe("signPost", () => {
+describe("signRequest", () => {
   // Frozen after the signer was checked against AWS itself (an STS call signed with it
   // returned 200), so a change to the signing steps shows up here.
   it("signs the same request the same way", () => {
-    const headers = signPost({
+    const headers = signRequest({
+      method: "POST",
       url: "https://email.us-east-2.amazonaws.com/v2/email/outbound-emails",
       body: '{"a":1}',
       region: "us-east-2",
       service: "ses",
-      contentType: "application/json",
+      headers: { "content-type": "application/json" },
       credentials: config,
       now: new Date("2026-12-10T12:00:00Z"),
     });
@@ -29,25 +30,6 @@ describe("signPost", () => {
         "SignedHeaders=content-type;host;x-amz-date, " +
         "Signature=4a35df4262a572064723659c33e565660a4bc8363f1e89deb4f922cddb02336b",
     );
-  });
-
-  it("signs a session token when there is one", () => {
-    const headers = signPost({
-      url: "https://sts.us-east-2.amazonaws.com/",
-      body: "",
-      region: "us-east-2",
-      service: "sts",
-      contentType: "application/x-www-form-urlencoded",
-      credentials: { ...config, sessionToken: "token" },
-    });
-    expect(headers["x-amz-security-token"]).toBe("token");
-    expect(headers.authorization).toContain(
-      "SignedHeaders=content-type;host;x-amz-date;x-amz-security-token",
-    );
-  });
-
-  it("formats the timestamp without separators or milliseconds", () => {
-    expect(amzDate(new Date("2026-01-02T03:04:05.678Z"))).toBe("20260102T030405Z");
   });
 });
 

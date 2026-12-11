@@ -31,6 +31,11 @@ const stored = [
   ],
   ["A random device ID in a cookie", "90 days", "Counting failed sign-ins per device"],
   ["Your IP address", "Never stored", "Used in memory only, to slow down abuse"],
+  [
+    "Encrypted backups of all of the above",
+    "28 days, then deleted automatically",
+    "Recovering from a failure",
+  ],
 ];
 
 export default function Privacy() {
@@ -41,8 +46,8 @@ export default function Privacy() {
       intro={
         <p>
           LenguaLearn is built so it doesn&apos;t need to know who students are. This page
-          summarizes how. A full privacy policy, with a retention schedule, will be published before
-          accounts open.
+          summarizes how. The full privacy policy, with the retention schedule, is being reviewed
+          and will be published here before accounts open.
         </p>
       }
     >
@@ -65,8 +70,8 @@ export default function Privacy() {
 
       <Section title="What we store">
         <p>
-          These are the rules the app is built around. The scheduled clean-ups that enforce the time
-          limits start when accounts open.
+          These are the rules the app is built around. A job runs every night to enforce the time
+          limits.
         </p>
         <div className="overflow-x-auto">
           <table className="w-full min-w-[560px] text-left text-base">
@@ -121,8 +126,8 @@ export default function Privacy() {
 
       <Section title="Where it runs">
         <p>
-          The app and its database run in one data center in the eastern United States. Independent
-          learners must be 13 or older.
+          The app and its database run in one data center in the eastern United States (Virginia),
+          and the encrypted backups in another (Ohio). Independent learners must be 13 or older.
         </p>
       </Section>
     </InfoPage>
