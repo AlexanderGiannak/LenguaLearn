@@ -2,13 +2,14 @@ import { z } from "zod";
 import { adminDeleteClass, adminDeleteStudent, logAdminAction } from "@/lib/account/data";
 import { denyAdminRequest, json, readJsonBody, zodIssues } from "@/lib/admin/route";
 import { fixturesAllowed } from "@/lib/admin/auth";
+import { setAdminAccount } from "@/lib/auth/accounts";
 import { purgeAllDemoAccounts } from "@/lib/demo/service";
 import { setReviewer } from "@/lib/review/access";
 import { seedDemoClass, seedDemoLearner } from "@/lib/teacher/demo";
 import { purgeScheduledDeletions } from "@/lib/teacher/scope";
 
-// District deletion requests and the scheduled purge (spec: Deletion and export), and
-// content reviewer grants. Admin token only; every action is written to admin_action_log.
+// District deletion requests and the scheduled purge (spec: Deletion and export), content
+// reviewer grants, and the admin account. Admin token only; every action is written to admin_action_log.
 
 const schema = z.discriminatedUnion("action", [
   z.strictObject({ action: z.literal("delete_student"), id: z.string().min(1).max(64) }),
@@ -23,6 +24,13 @@ const schema = z.discriminatedUnion("action", [
     action: z.literal("set_reviewer"),
     email: z.email().max(254),
     canReview: z.boolean(),
+  }),
+  // The admin account (the review tool's spot check and publish), or a new password for
+  // it. Sign-ups are closed in production, so this is the only way to make one.
+  z.strictObject({
+    action: z.literal("set_admin"),
+    email: z.email().max(254),
+    password: z.string().min(8).max(128),
   }),
   // Every demo account (demo_account), with its classes and students: for switching a
   // site's demo mode off.
@@ -57,6 +65,12 @@ export async function POST(request: Request) {
     if ("error" in result) return json({ error: result.error }, 409);
     await logAdminAction(a.canReview ? "grant_reviewer" : "revoke_reviewer", result.id);
     return json({ ok: true });
+  }
+  if (a.action === "set_admin") {
+    const result = await setAdminAccount(a);
+    if ("error" in result) return json({ error: result.error }, 409);
+    await logAdminAction(result.created ? "create_admin" : "reset_admin_password", result.id);
+    return json({ ok: true, created: result.created });
   }
   if (a.action === "purge_demo_accounts") return json({ purged: await purgeAllDemoAccounts() });
   if (a.action === "seed_demo_class") {

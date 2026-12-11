@@ -226,3 +226,49 @@ describe("granting reviewers", () => {
     });
   });
 });
+
+describe("the admin account", () => {
+  const signIn = (identifier: string, password: string) =>
+    call(signInRoute.POST, { body: { identifier, password } });
+  const asAdmin = (cookie: string) =>
+    call(decisionRoute.POST, { body: { action: "approve" }, id: "999999999", cookie });
+
+  it("is created through the admin API while sign-ups are closed", async () => {
+    vi.stubEnv("RAILWAY_ENVIRONMENT_NAME", "production");
+    const email = `A${randomUUID().slice(0, 8)}@Example.com`;
+    const res = await admin({ action: "set_admin", email, password: "admin-password-1" });
+    expect(await res.json()).toEqual({ ok: true, created: true });
+    vi.unstubAllEnvs();
+
+    const first = await signIn(email.toLowerCase(), "admin-password-1");
+    expect(first.status).toBe(200);
+    expect([401, 403]).not.toContain((await asAdmin(first.cookie)).status);
+    const [u] = await getDb()
+      .select({ id: user.id, role: user.role })
+      .from(user)
+      .where(eq(user.email, email.toLowerCase()));
+    expect(u!.role).toBe("admin");
+
+    // Running it again sets a new password and signs the old sessions out.
+    vi.stubEnv("ADMIN_API_TOKEN_HASH", hashAdminToken(TOKEN));
+    const again = await admin({ action: "set_admin", email, password: "admin-password-2" });
+    expect(await again.json()).toEqual({ ok: true, created: false });
+    expect((await asAdmin(first.cookie)).status).toBe(401);
+    expect((await signIn(email, "admin-password-1")).status).toBe(401);
+    expect((await signIn(email, "admin-password-2")).status).toBe(200);
+
+    const logged = await getDb()
+      .select({ action: adminActionLog.action })
+      .from(adminActionLog)
+      .where(eq(adminActionLog.target, u!.id));
+    expect(logged.map((l) => l.action).sort()).toEqual(["create_admin", "reset_admin_password"]);
+  });
+
+  it("never turns another account into the admin", async () => {
+    const { email } = await teacher();
+    const res = await admin({ action: "set_admin", email, password: "admin-password-1" });
+    expect(res.status).toBe(409);
+    const [u] = await getDb().select({ role: user.role }).from(user).where(eq(user.email, email));
+    expect(u!.role).toBe("teacher");
+  });
+});
