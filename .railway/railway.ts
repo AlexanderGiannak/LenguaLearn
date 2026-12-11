@@ -40,8 +40,14 @@ export default defineRailway((ctx) => {
       // Set by hand with `railway variables`, never written in source (see .env.example).
       ADMIN_API_TOKEN_HASH: preserve(),
       BETTER_AUTH_SECRET: preserve(),
-      // The CloudFront address for pictures and recordings (set by hand; docs/DECISIONS.md).
+      // The media address (media.lengualearn.com) for pictures and recordings (set by hand; docs/DECISIONS.md).
       MEDIA_BASE_URL: preserve(),
+      // Email through SES (production only; set by hand, docs/DECISIONS.md 2026-12-10).
+      EMAIL_TRANSPORT: preserve(),
+      EMAIL_FROM: preserve(),
+      SES_REGION: preserve(),
+      SES_ACCESS_KEY_ID: preserve(),
+      SES_SECRET_ACCESS_KEY: preserve(),
     },
   });
 
