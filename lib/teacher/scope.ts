@@ -1,7 +1,8 @@
-import { and, asc, eq, inArray, lte, max, ne, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, max, ne, sql } from "drizzle-orm";
 import { formatSeatCode, generateSeatCode } from "@/lib/auth/identifiers";
-import { getDb } from "@/lib/db/client";
-import { adminActionLog, classroom, learnerProfile, seat, user } from "@/lib/db/schema";
+import { purgeScheduledStudents } from "@/lib/account/retention";
+import { getDb, getSql } from "@/lib/db/client";
+import { classroom, learnerProfile, seat, user } from "@/lib/db/schema";
 import { levelFromAbility } from "@/lib/engine/ability";
 import { ENGINE_CONFIG } from "@/lib/engine/config";
 import { getTrainingContent } from "@/lib/train/content";
@@ -439,42 +440,12 @@ export function teacherScope(teacherId: string) {
   };
 }
 
-/** Deletes class students whose 30-day grace period has passed. Run nightly (Phase 10). */
+/**
+ * Deletes class students whose 30-day grace period has passed. The nightly job runs the
+ * same purge (lib/account/retention.ts); this is the admin API's way to run it now.
+ */
 export async function purgeScheduledDeletions(now = new Date()): Promise<number> {
-  const db = getDb();
-  return db.transaction(async (tx) => {
-    const due = await tx
-      .select({ id: user.id })
-      .from(user)
-      .where(and(eq(user.role, "student"), lte(user.scheduledDeletionAt, now)));
-    if (due.length === 0) return 0;
-    // A student who joined another class since is no longer an orphan.
-    const seated = await tx
-      .select({ id: seat.studentId })
-      .from(seat)
-      .where(
-        inArray(
-          seat.studentId,
-          due.map((d) => d.id),
-        ),
-      );
-    const keep = new Set(seated.map((s) => s.id));
-    const ids = due.map((d) => d.id).filter((id) => !keep.has(id));
-    if (ids.length > 0) {
-      await tx.delete(user).where(inArray(user.id, ids));
-      await tx.insert(adminActionLog).values({
-        action: "purge_scheduled_students",
-        target: `${ids.length} accounts`,
-      });
-    }
-    if (keep.size > 0) {
-      await tx
-        .update(user)
-        .set({ scheduledDeletionAt: null })
-        .where(inArray(user.id, [...keep] as string[]));
-    }
-    return ids.length;
-  });
+  return purgeScheduledStudents(getSql(), now);
 }
 
 export type ClassSettingsPatch = Partial<{

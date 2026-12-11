@@ -1,0 +1,35 @@
+# The uptime monitor (spec: Monitoring). Every 10 minutes it loads both sites' health checks
+# (which test the database connection and return no user data) and one media file. A
+# failure fails the run, and GitHub emails the repository owner about failed scheduled
+# runs. Free: public repositories have unlimited Actions minutes. GitHub may run it a few
+# minutes late, and pauses schedules in a repository with no activity for 60 days.
+name: Uptime
+
+on:
+  schedule:
+    - cron: "*/10 * * * *"
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check the sites
+        run: |
+          failed=0
+          for url in \
+            https://lengualearn.com/api/health \
+            https://try.lengualearn.com/api/health \
+            https://media.lengualearn.com/fixtures/casa.svg; do
+            # Three tries 20 s apart, so one slow response or a deploy doesn't page anyone.
+            if curl -fsS -o /dev/null --max-time 15 --retry 2 --retry-delay 20 --retry-all-errors "$url"; then
+              echo "ok    $url"
+            else
+              echo "::error::$url is down"
+              failed=1
+            fi
+          done
+          exit $failed

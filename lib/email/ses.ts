@@ -1,4 +1,4 @@
-import { signPost } from "./sigv4";
+import { signRequest } from "@/lib/aws/sigv4";
 import type { Email } from "./mailer";
 
 // Sends one plain-text email through Amazon SES (API v2). The credentials belong to an IAM
@@ -38,12 +38,13 @@ export async function sendWithSes(
       },
     },
   });
-  const headers = signPost({
+  const headers = signRequest({
+    method: "POST",
     url,
     body,
     region: config.region,
     service: "ses",
-    contentType: "application/json",
+    headers: { "content-type": "application/json" },
     credentials: { accessKeyId: config.accessKeyId, secretAccessKey: config.secretAccessKey },
   });
   const res = await fetchImpl(url, { method: "POST", headers, body });
