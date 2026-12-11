@@ -1,0 +1,70 @@
+import { createHash, createHmac } from "node:crypto";
+
+// AWS Signature Version 4 for the one call the app makes (SES SendEmail), written against
+// the platform's crypto instead of pulling in the AWS SDK. Covers JSON POSTs to a path with
+// no query string, which is all the mailer needs.
+
+export type AwsCredentials = {
+  accessKeyId: string;
+  secretAccessKey: string;
+  sessionToken?: string;
+};
+
+const sha256 = (data: string) => createHash("sha256").update(data, "utf8").digest("hex");
+const hmac = (key: Buffer | string, data: string) =>
+  createHmac("sha256", key).update(data, "utf8").digest();
+
+/** `20261210T120000Z`: the timestamp format SigV4 signs. */
+export function amzDate(now: Date): string {
+  return now
+    .toISOString()
+    .replace(/[-:]/g, "")
+    .replace(/\.\d{3}/, "");
+}
+
+/** Headers (including Authorization) for a signed POST of `body` to `url`. */
+export function signPost(input: {
+  url: string;
+  body: string;
+  region: string;
+  service: string;
+  credentials: AwsCredentials;
+  contentType: string;
+  now?: Date;
+}): Record<string, string> {
+  const url = new URL(input.url);
+  const date = amzDate(input.now ?? new Date());
+  const day = date.slice(0, 8);
+  const headers: Record<string, string> = {
+    "content-type": input.contentType,
+    host: url.host,
+    "x-amz-date": date,
+  };
+  if (input.credentials.sessionToken) {
+    headers["x-amz-security-token"] = input.credentials.sessionToken;
+  }
+  const names = Object.keys(headers).sort();
+  const signedHeaders = names.join(";");
+  const canonical = [
+    "POST",
+    url.pathname
+      .split("/")
+      .map((s) => encodeURIComponent(s))
+      .join("/"),
+    "",
+    names.map((n) => `${n}:${headers[n]!.trim()}\n`).join(""),
+    signedHeaders,
+    sha256(input.body),
+  ].join("\n");
+  const scope = `${day}/${input.region}/${input.service}/aws4_request`;
+  const toSign = ["AWS4-HMAC-SHA256", date, scope, sha256(canonical)].join("\n");
+  let key = hmac(`AWS4${input.credentials.secretAccessKey}`, day);
+  for (const part of [input.region, input.service, "aws4_request"]) key = hmac(key, part);
+  const signature = createHmac("sha256", key).update(toSign, "utf8").digest("hex");
+  return {
+    ...headers,
+    authorization:
+      `AWS4-HMAC-SHA256 Credential=${input.credentials.accessKeyId}/${scope}, ` +
+      `SignedHeaders=${signedHeaders}, Signature=${signature}`,
+  };
+}

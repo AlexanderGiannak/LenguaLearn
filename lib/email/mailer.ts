@@ -1,8 +1,9 @@
 import { isPlaceholderEmail } from "@/lib/auth/identifiers";
+import { sendWithSes, sesConfig } from "./ses";
 
 // Outgoing email: teacher and learner verification and password resets only (spec: Email).
-// Production will send through AWS SES once the domain and AWS account exist; until then
-// only the development transport is available, which prints to the server console.
+// Production sends through AWS SES (EMAIL_TRANSPORT=ses and the SES_* settings); development
+// prints to the server console. Without either, sending fails with EmailNotConfiguredError.
 
 export type Email = { to: string; subject: string; text: string };
 
@@ -26,6 +27,11 @@ export async function sendEmail(email: Email): Promise<void> {
     if (sentInDevelopment.length > 50) sentInDevelopment.shift();
     console.info(`[email] to ${email.to}: ${email.subject}\n${email.text}`);
     return;
+  }
+  if (transport === "ses") {
+    const config = sesConfig(process.env);
+    if (!config) throw new EmailNotConfiguredError();
+    return sendWithSes(email, config);
   }
   throw new EmailNotConfiguredError();
 }
