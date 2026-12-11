@@ -79,12 +79,20 @@ describe("SES", () => {
   it("reports a refusal without the recipient's address", async () => {
     const fetchImpl = vi.fn(
       async () =>
-        new Response(JSON.stringify({ message: "Email address is not verified." }), {
-          status: 400,
-        }),
+        new Response(
+          JSON.stringify({
+            message:
+              "Email address is not verified. The following identities failed the check in region US-EAST-2: t@example.com",
+          }),
+          {
+            status: 400,
+          },
+        ),
     );
     const sent = sendWithSes({ to: "t@example.com", subject: "Hi", text: "B" }, config, fetchImpl);
-    await expect(sent).rejects.toThrow("SES refused the email: 400 Email address is not verified.");
+    await expect(sent).rejects.toThrow(
+      "SES refused the email: 400 Email address is not verified. The following identities failed the check in region US-EAST-2: [address]",
+    );
     await expect(sent).rejects.not.toThrow("t@example.com");
   });
 
