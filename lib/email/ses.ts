@@ -48,9 +48,11 @@ export async function sendWithSes(
   });
   const res = await fetchImpl(url, { method: "POST", headers, body });
   if (!res.ok) {
-    // SES's message (sandbox, throttling, a suppressed address) without the recipient's
-    // address, which stays out of the logs.
-    const detail = ((await res.json().catch(() => ({}))) as { message?: string }).message;
-    throw new Error(`SES refused the email: ${res.status} ${detail ?? ""}`.trim());
+    // SES's message (sandbox, throttling, a suppressed address) with any email address
+    // blanked: in the sandbox SES names the unverified recipient, and addresses stay out
+    // of the logs.
+    const detail = ((await res.json().catch(() => ({}))) as { message?: string }).message ?? "";
+    const redacted = detail.replace(/[^\s<>"',;:]+@[^\s<>"',;:]+/g, "[address]");
+    throw new Error(`SES refused the email: ${res.status} ${redacted}`.trim());
   }
 }
