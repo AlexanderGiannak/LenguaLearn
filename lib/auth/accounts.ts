@@ -258,3 +258,46 @@ export async function redeemResetCode(
   });
   return { handle, response };
 }
+
+// --- The admin -----------------------------------------------------------------------
+
+/**
+ * Creates an admin account, or sets a new password on one (owner, 2026-12-10). Only
+ * the admin API calls this (bearer token, the owner's laptop), so it works while sign-ups
+ * are closed. The email is marked verified: the token holder is the owner, and production
+ * cannot send email until SES is set up. Its other sessions are signed out.
+ */
+export async function setAdminAccount(input: {
+  email: string;
+  password: string;
+}): Promise<{ id: string; created: boolean } | { error: string }> {
+  const email = input.email.trim().toLowerCase();
+  const passwordHash = await hash(input.password, ARGON2);
+  return getDb().transaction(async (tx) => {
+    const [existing] = await tx
+      .select({ id: user.id, role: user.role })
+      .from(user)
+      .where(eq(user.email, email));
+    if (existing && existing.role !== "admin") {
+      return { error: "another account already uses that email" };
+    }
+    if (existing) {
+      await tx
+        .update(account)
+        .set({ password: passwordHash, updatedAt: new Date() })
+        .where(and(eq(account.userId, existing.id), eq(account.providerId, "credential")));
+      await tx.delete(session).where(eq(session.userId, existing.id));
+      return { id: existing.id, created: false };
+    }
+    const id = crypto.randomUUID();
+    await tx.insert(user).values({ id, name: "Admin", email, emailVerified: true, role: "admin" });
+    await tx.insert(account).values({
+      id: crypto.randomUUID(),
+      accountId: id,
+      providerId: "credential",
+      userId: id,
+      password: passwordHash,
+    });
+    return { id, created: true };
+  });
+}

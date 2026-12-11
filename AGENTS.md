@@ -85,6 +85,7 @@ npm run seed:fixtures          # load the 40 fixture words and publish them
 | `npm run db:generate` | Generate a SQL migration in `drizzle/` from schema changes. Review the SQL before committing |
 | `npm run db:migrate` | Apply migrations (Railway runs this as the pre-deploy step) |
 | `npm run admin:token` | Print a new admin API token and its hash (`ADMIN_API_TOKEN` stays on the laptop; the hash goes to the server) |
+| `npm run admin:account -- [<url> --yes] --email <you>` | Create the admin account (review tool spot check and publish) on a site, or set a new password on it, through the admin API; asks for the password at a hidden prompt. Works while sign-ups are closed |
 | `npm run review:stats` | The nightly stats job (Railway's `stats` cron service runs it at 08:00 UTC): flags senses with unusual answer statistics for the review queue |
 | `npm run simulate` | Run the engine simulator (100 synthetic learners × 60 days per cohort) and rewrite `docs/simulator-report.md`. About 3 minutes |
 | `npm run seed:demo-class [-- <url>]` | Create a demo teacher and a class of 25 students with a simulated week of practice (local and PR previews only); prints the sign-in |
