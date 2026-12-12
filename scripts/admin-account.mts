@@ -33,6 +33,13 @@ if (!local && !args.includes("--yes")) {
   process.exit(1);
 }
 
+if (!process.stdin.isTTY) {
+  console.error(
+    "This asks for the password, so run it in a terminal window (not through a `!` command or a pipe).",
+  );
+  process.exit(1);
+}
+
 /** Reads a line without echoing it. */
 function hidden(prompt: string): Promise<string> {
   const rl = createInterface({ input: process.stdin, output: process.stdout, terminal: true });
