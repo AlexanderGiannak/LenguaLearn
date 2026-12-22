@@ -1,8 +1,9 @@
 import { createHash, createHmac } from "node:crypto";
 
-// AWS Signature Version 4 for the one call the app makes (SES SendEmail), written against
-// the platform's crypto instead of pulling in the AWS SDK. Covers JSON POSTs to a path with
-// no query string, which is all the mailer needs.
+// AWS Signature Version 4 for the app's few AWS calls (SES SendEmail, the backup upload to
+// S3), written against the platform's crypto instead of pulling in the AWS SDK. Covers
+// requests to a path with no query string. Imports nothing else, so the backup job can run
+// it under plain Node (scripts/backup.mts).
 
 export type AwsCredentials = {
   accessKeyId: string;
@@ -10,7 +11,7 @@ export type AwsCredentials = {
   sessionToken?: string;
 };
 
-const sha256 = (data: string) => createHash("sha256").update(data, "utf8").digest("hex");
+const sha256 = (data: string | Uint8Array) => createHash("sha256").update(data).digest("hex");
 const hmac = (key: Buffer | string, data: string) =>
   createHmac("sha256", key).update(data, "utf8").digest();
 
@@ -22,39 +23,43 @@ export function amzDate(now: Date): string {
     .replace(/\.\d{3}/, "");
 }
 
-/** Headers (including Authorization) for a signed POST of `body` to `url`. */
-export function signPost(input: {
+/**
+ * Headers (including Authorization) for a signed request. Every header passed in is
+ * signed. S3 also wants `x-amz-content-sha256`: pass `s3: true`.
+ */
+export function signRequest(input: {
+  method: "POST" | "PUT";
   url: string;
-  body: string;
+  body: string | Uint8Array;
   region: string;
   service: string;
   credentials: AwsCredentials;
-  contentType: string;
+  headers: Record<string, string>;
+  s3?: boolean;
   now?: Date;
 }): Record<string, string> {
   const url = new URL(input.url);
   const date = amzDate(input.now ?? new Date());
   const day = date.slice(0, 8);
-  const headers: Record<string, string> = {
-    "content-type": input.contentType,
-    host: url.host,
-    "x-amz-date": date,
-  };
+  const payloadHash = sha256(input.body);
+  const headers: Record<string, string> = { host: url.host, "x-amz-date": date };
+  for (const [name, value] of Object.entries(input.headers)) headers[name.toLowerCase()] = value;
+  if (input.s3) headers["x-amz-content-sha256"] = payloadHash;
   if (input.credentials.sessionToken) {
     headers["x-amz-security-token"] = input.credentials.sessionToken;
   }
   const names = Object.keys(headers).sort();
   const signedHeaders = names.join(";");
   const canonical = [
-    "POST",
+    input.method,
     url.pathname
       .split("/")
-      .map((s) => encodeURIComponent(s))
+      .map((s) => encodeURIComponent(decodeURIComponent(s)))
       .join("/"),
     "",
     names.map((n) => `${n}:${headers[n]!.trim()}\n`).join(""),
     signedHeaders,
-    sha256(input.body),
+    payloadHash,
   ].join("\n");
   const scope = `${day}/${input.region}/${input.service}/aws4_request`;
   const toSign = ["AWS4-HMAC-SHA256", date, scope, sha256(canonical)].join("\n");

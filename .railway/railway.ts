@@ -51,9 +51,9 @@ export default defineRailway((ctx) => {
     },
   });
 
-  // The nightly stats job (spec: Hosting, "Railway cron service"): flags senses with unusual
-  // answer statistics for the review queue. Runs at 08:00 UTC (3 or 4 a.m. in US Eastern),
-  // then exits. No Next build: the job is plain Node (scripts/stats-job.mts).
+  // The nightly job (spec: Hosting, "Railway cron service"): the retention clean-ups
+  // (lib/account/retention.ts), then flags for senses with unusual answer statistics.
+  // Runs at 08:00 UTC (3 or 4 a.m. in US Eastern), then exits. No Next build: the job is plain Node (scripts/stats-job.mts).
   const stats = service("stats", {
     source: github("AlexanderGiannak/LenguaLearn", { branch: "main", checkSuites: false }),
     build: "node --version",
@@ -63,5 +63,30 @@ export default defineRailway((ctx) => {
     env: { DATABASE_URL: db.env.DATABASE_URL },
   });
 
-  return project("lengualearn", { resources: [db, web, stats] });
+  // The nightly backup (spec: Hosting; scripts/backup.mts): pg_dump to the S3 backup bucket,
+  // then a restore check in a scratch database. Production only: the demo's data is made
+  // up. Its own image (Node plus the Postgres 18 client), rebuilt only when its files change.
+  const backup = service("backup", {
+    source: github("AlexanderGiannak/LenguaLearn", { branch: "main", checkSuites: false }),
+    build: {
+      builder: "DOCKERFILE",
+      dockerfilePath: "scripts/backup/Dockerfile",
+      watchPatterns: ["scripts/backup.mts", "scripts/backup/**", "lib/aws/sigv4.ts"],
+    },
+    // 07:00 UTC (1 or 2 a.m. in US Central), an hour before the stats job.
+    deploy: { cronSchedule: "0 7 * * *", restartPolicyType: "NEVER" },
+    replicas: { [REGION]: 1 },
+    env: {
+      DATABASE_URL: db.env.DATABASE_URL,
+      BACKUP_BUCKET: "lengualearn-backups-680673770014-us-east-2-an",
+      BACKUP_REGION: "us-east-2",
+      // The IAM user lengualearn-backup-writer: may only add files (docs/DECISIONS.md).
+      BACKUP_ACCESS_KEY_ID: preserve(),
+      BACKUP_SECRET_ACCESS_KEY: preserve(),
+    },
+  });
+
+  return project("lengualearn", {
+    resources: demo ? [db, web, stats] : [db, web, stats, backup],
+  });
 });

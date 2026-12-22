@@ -1,0 +1,57 @@
+# The uptime monitor (spec: Monitoring). Every 10 minutes it loads both sites' health checks
+# (which test the database connection and return no user data) and one media file. A
+# failure fails the run, and GitHub emails the repository owner about failed scheduled
+# runs. Free: public repositories have unlimited Actions minutes. GitHub may run it a few
+# minutes late, and pauses schedules in a repository with no activity for 60 days.
+# It also checks that the newest production backup is under 26 hours old (the backup runs
+# daily at 07:00 UTC), with a key that can only list the backup bucket's production/ folder.
+name: Uptime
+
+on:
+  schedule:
+    - cron: "*/10 * * * *"
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check the sites
+        run: |
+          failed=0
+          for url in \
+            https://lengualearn.com/api/health \
+            https://try.lengualearn.com/api/health \
+            https://media.lengualearn.com/fixtures/casa.svg; do
+            # Three tries 20 s apart, so one slow response or a deploy doesn't page anyone.
+            if curl -fsS -o /dev/null --max-time 15 --retry 2 --retry-delay 20 --retry-all-errors "$url"; then
+              echo "ok    $url"
+            else
+              echo "::error::$url is down"
+              failed=1
+            fi
+          done
+          exit $failed
+
+      - name: Check the latest backup
+        if: always()
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.BACKUP_MONITOR_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.BACKUP_MONITOR_SECRET_ACCESS_KEY }}
+          AWS_DEFAULT_REGION: us-east-2
+        run: |
+          latest=$(aws s3api list-objects-v2 --bucket lengualearn-backups-680673770014-us-east-2-an \
+            --prefix production/ --query 'sort_by(Contents, &LastModified)[-1].LastModified' --output text)
+          if [ -z "$latest" ] || [ "$latest" = "None" ]; then
+            echo "::error::No production backup found"
+            exit 1
+          fi
+          age_hours=$(( ( $(date +%s) - $(date -d "$latest" +%s) ) / 3600 ))
+          if [ "$age_hours" -ge 26 ]; then
+            echo "::error::The newest production backup is from $latest (${age_hours} h ago)"
+            exit 1
+          fi
+          echo "ok    newest production backup $latest (${age_hours} h ago)"
