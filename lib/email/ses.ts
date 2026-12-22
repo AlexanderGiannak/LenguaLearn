@@ -1,4 +1,4 @@
-import { signPost } from "./sigv4";
+import { signRequest } from "@/lib/aws/sigv4";
 import type { Email } from "./mailer";
 
 // Sends one plain-text email through Amazon SES (API v2). The credentials belong to an IAM
@@ -38,19 +38,22 @@ export async function sendWithSes(
       },
     },
   });
-  const headers = signPost({
+  const headers = signRequest({
+    method: "POST",
     url,
     body,
     region: config.region,
     service: "ses",
-    contentType: "application/json",
+    headers: { "content-type": "application/json" },
     credentials: { accessKeyId: config.accessKeyId, secretAccessKey: config.secretAccessKey },
   });
   const res = await fetchImpl(url, { method: "POST", headers, body });
   if (!res.ok) {
-    // SES's message (sandbox, throttling, a suppressed address) without the recipient's
-    // address, which stays out of the logs.
-    const detail = ((await res.json().catch(() => ({}))) as { message?: string }).message;
-    throw new Error(`SES refused the email: ${res.status} ${detail ?? ""}`.trim());
+    // SES's message (sandbox, throttling, a suppressed address) with any email address
+    // blanked: in the sandbox SES names the unverified recipient, and addresses stay out
+    // of the logs.
+    const detail = ((await res.json().catch(() => ({}))) as { message?: string }).message ?? "";
+    const redacted = detail.replace(/[^\s<>"',;:]+@[^\s<>"',;:]+/g, "[address]");
+    throw new Error(`SES refused the email: ${res.status} ${redacted}`.trim());
   }
 }
