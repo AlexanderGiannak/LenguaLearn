@@ -15,10 +15,10 @@
 Phases 0–7 are merged (2026-10-21), and so is the design pass in a Brilliant-like direction
 (student, teacher and public pages, charts, demo accounts with history; through PR #21, 2026-10-23).
 Every merge to `main` deploys to both Railway environments: production (lengualearn.com, sign-ups
-closed) and demo (try.lengualearn.com, `DEMO_SITE=1`). Both demo domains are waiting on Let's Encrypt
-certificates (see DECISIONS open questions).
-Next: Phase 9 (content pipeline), which needs owner answers and keys (see DECISIONS open
-questions); Phase 8 is after the pilot.
+open since 2026-12-23) and demo (try.lengualearn.com, `DEMO_SITE=1`).
+Phase 9 has the first 500 words live on production (654 senses, 2026-12-22) and the Phase 10 pilot
+items are merged, except the school-network test (a school Chromebook's filter blocks the site).
+Next: the pilot; Phase 8 is after it.
 Stop only for blockers or privacy, grading or money choices; batch questions when stopping.
 
 Environment notes: the repo is in iCloud-synced Documents and iCloud creates "* 2" duplicates (even
