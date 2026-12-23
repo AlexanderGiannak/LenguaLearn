@@ -48,6 +48,11 @@ export default defineRailway((ctx) => {
       SES_REGION: preserve(),
       SES_ACCESS_KEY_ID: preserve(),
       SES_SECRET_ACCESS_KEY: preserve(),
+      // Accounts open on the real site when "1" (lib/site/config.ts); the owner sets it by hand.
+      SIGNUPS_OPEN: preserve(),
+      // Google sign-in for teachers and learners, off while unset (lib/auth/auth.ts).
+      GOOGLE_CLIENT_ID: preserve(),
+      GOOGLE_CLIENT_SECRET: preserve(),
     },
   });
 
