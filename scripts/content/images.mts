@@ -256,11 +256,17 @@ async function pick(need: Need, files: string[]) {
 }
 
 /** Stores a finished JPEG under its hash, then copies or uploads it. */
-async function publish(jpeg: string): Promise<string> {
-  const bytes = readFileSync(jpeg);
-  const fileKey = imageFileKey(bytes);
+/** Keeps a finished picture in content/images/ under the hash of its bytes; returns its key. */
+function store(jpeg: string): string {
+  const fileKey = imageFileKey(readFileSync(jpeg));
   const cached = join(cacheDir, fileKey);
   if (!existsSync(cached)) copyFileSync(jpeg, cached);
+  return fileKey;
+}
+
+/** Puts a stored picture where the site serves it from. */
+async function publish(fileKey: string) {
+  const cached = join(cacheDir, fileKey);
   if (local) {
     mkdirSync(join(publicDir, "images"), { recursive: true });
     copyFileSync(cached, join(publicDir, fileKey));
@@ -282,7 +288,6 @@ async function publish(jpeg: string): Promise<string> {
       { env: { ...process.env, AWS_PROFILE: process.env.AWS_PROFILE ?? "lengualearn" } },
     );
   }
-  return fileKey;
 }
 
 /** The library first; a generated picture when nothing there fits. Null if neither works. */
@@ -317,7 +322,7 @@ async function choose(need: Need, n: number): Promise<{ picture: Picture | null;
       const final = join(work, `${n}-final.jpg`);
       await toJpeg(chosen.original, final, MAX_SIDE);
       const { source, license, attribution } = chosen.c;
-      const fileKey = await publish(final);
+      const fileKey = store(final);
       return {
         picture: { fileKey, alt: p.alt.trim(), source, license, attribution },
         reason: p.reason,
@@ -353,7 +358,7 @@ async function choose(need: Need, n: number): Promise<{ picture: Picture | null;
       const final = join(work, `${n}-final.jpg`);
       await toJpeg(made, final, MAX_SIDE);
       return {
-        picture: { fileKey: await publish(final), alt: p.alt.trim(), ...GENERATED },
+        picture: { fileKey: store(final), alt: p.alt.trim(), ...GENERATED },
         reason: p.reason,
       };
     }
@@ -403,19 +408,17 @@ for (const [n, need] of needs.entries()) {
     if (!saved) {
       const { picture, reason } = await choose(need, n);
       if (stop && !picture) break;
+      // Saved before the upload, so a failed upload (expired AWS sign-in) costs nothing to retry.
       saved = { imageDescription: need.imageDescription, picture, reason };
       writeFileSync(path, JSON.stringify(saved, null, 2) + "\n");
-    } else if (saved.picture) {
-      // Uploaded again in case this is another site, or the local copy was cleaned.
-      const cached = join(cacheDir, saved.picture.fileKey);
-      if (existsSync(cached)) await publish(cached);
-      else {
-        saved = null;
+    }
+    if (saved.picture) {
+      // Uploaded every run in case this is another site; a missing local copy is chosen again.
+      if (!existsSync(join(cacheDir, saved.picture.fileKey))) {
         rmSync(path);
         continue;
       }
-    }
-    if (saved.picture) {
+      await publish(saved.picture.fileKey);
       ready.push({
         senseId: need.senseId,
         imageDescription: need.imageDescription,
